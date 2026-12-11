@@ -497,7 +497,7 @@ function OverviewPage({
         </div>
 
         <div className="panel leaders-panel">
-          <PanelHeading title="Top performers" subtitle="Season leaders by points" action="View players" onAction={() => onNavigate("players")} />
+          <PanelHeading title="Season MVP" subtitle="Per-game impact: scoring, rebounds, assists, defense, turnovers & fouls" action="View players" onAction={() => onNavigate("players")} />
           {leaders.length === 0 ? (
             <EmptyState title="No player stats yet" text="Box scores will appear here after you record a game." />
           ) : (
@@ -509,7 +509,7 @@ function OverviewPage({
                     <span className="leader-rank">{String(index + 1).padStart(2, "0")}</span>
                     <PlayerPrivacyAvatar player={player} fallbackName={leader.player_name} />
                     <div className="leader-info"><strong>{displayPlayerName(player, leader.player_name)}</strong><small>{teamById.get(leader.team_id)?.name ?? "Former player"}</small></div>
-                    <div className="leader-score"><strong>{leader.points}</strong><small>PTS</small></div>
+                    <div className="leader-score"><strong>{leader.impactPerGame.toFixed(1)}</strong><small>IMPACT/G</small></div>
                   </div>
                 );
               })}

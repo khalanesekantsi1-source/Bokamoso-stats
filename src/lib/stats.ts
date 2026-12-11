@@ -59,6 +59,7 @@ export function calculatePlayerTotals(matches: Match[]): PlayerTotals[] {
         player_name: line.player_name,
         team_id: line.team_id,
         games: 0,
+        impactPerGame: 0,
         points: 0,
         rebounds: 0,
         assists: 0,
@@ -72,8 +73,22 @@ export function calculatePlayerTotals(matches: Match[]): PlayerTotals[] {
       totals.set(line.player_id, total);
     }
   }
-  return [...totals.values()].sort(
-    (a, b) => b.points - a.points || a.player_name.localeCompare(b.player_name),
+  return [...totals.values()]
+    .map((total) => ({
+      ...total,
+      impactPerGame: average(
+        total.points +
+          total.rebounds * 1.2 +
+          total.assists * 1.5 +
+          total.steals * 2 +
+          total.blocks * 2 -
+          total.turnovers * 1.5 -
+          total.fouls * 0.5,
+        total.games,
+      ),
+    }))
+    .sort(
+      (a, b) => b.impactPerGame - a.impactPerGame || b.points - a.points || a.player_name.localeCompare(b.player_name),
   );
 }
 

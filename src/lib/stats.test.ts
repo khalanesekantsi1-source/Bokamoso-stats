@@ -72,4 +72,25 @@ describe("calculatePlayerTotals", () => {
     }];
     expect(calculatePlayerTotals(matches)[0]).toMatchObject({ player_id: "p1", games: 1, points: 20, assists: 4 });
   });
+
+  it("ranks overall per-game impact above points-only scoring", () => {
+    const matches: Match[] = [{
+      id: "m1", week: "1", match_date: "2026-01-01",
+      team_a_id: "a", score_a: 75, team_b_id: "b", score_b: 60,
+      box_scores: [
+        {
+          player_id: "scorer", player_name: "High Scorer", team_id: "a",
+          points: 30, rebounds: 0, assists: 0, steals: 0, blocks: 0, turnovers: 0, fouls: 0,
+        },
+        {
+          player_id: "all-around", player_name: "All-Around Player", team_id: "a",
+          points: 20, rebounds: 8, assists: 8, steals: 3, blocks: 2, turnovers: 1, fouls: 1,
+        },
+      ],
+      created_at: "",
+    }];
+
+    expect(calculatePlayerTotals(matches).map((player) => player.player_id))
+      .toEqual(["all-around", "scorer"]);
+  });
 });

@@ -70,4 +70,5 @@ export type PlayerTotals = {
   player_name: string;
   team_id: string;
   games: number;
+  impactPerGame: number;
 } & Record<StatKey, number>;
