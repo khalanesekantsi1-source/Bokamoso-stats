@@ -40,6 +40,12 @@ CREATE TABLE IF NOT EXISTS public.teams (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE public.teams DROP CONSTRAINT IF EXISTS teams_name_valid;
+ALTER TABLE public.teams ADD CONSTRAINT teams_name_valid
+    CHECK (LENGTH(BTRIM(name)) BETWEEN 1 AND 60) NOT VALID;
+ALTER TABLE public.teams DROP CONSTRAINT IF EXISTS teams_logo_https;
+ALTER TABLE public.teams ADD CONSTRAINT teams_logo_https
+    CHECK (logo = '' OR logo ~ '^https://[^[:space:]]+$') NOT VALID;
 
 INSERT INTO public.teams (id, name, logo, sort_order) VALUES
     ('t1', 'Team 1', '', 1),
@@ -59,6 +65,18 @@ CREATE TABLE IF NOT EXISTS public.players (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ALTER TABLE public.players ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE public.players DROP CONSTRAINT IF EXISTS players_name_valid;
+ALTER TABLE public.players ADD CONSTRAINT players_name_valid
+    CHECK (LENGTH(BTRIM(name)) BETWEEN 1 AND 80) NOT VALID;
+ALTER TABLE public.players DROP CONSTRAINT IF EXISTS players_jersey_range;
+ALTER TABLE public.players ADD CONSTRAINT players_jersey_range
+    CHECK (jersey BETWEEN 0 AND 99) NOT VALID;
+ALTER TABLE public.players DROP CONSTRAINT IF EXISTS players_position_valid;
+ALTER TABLE public.players ADD CONSTRAINT players_position_valid
+    CHECK (position IN ('G', 'F', 'C', 'G/F', 'F/C')) NOT VALID;
+ALTER TABLE public.players DROP CONSTRAINT IF EXISTS players_photo_https;
+ALTER TABLE public.players ADD CONSTRAINT players_photo_https
+    CHECK (photo = '' OR photo ~ '^https://[^[:space:]]+$') NOT VALID;
 
 CREATE INDEX IF NOT EXISTS idx_players_team_id ON public.players(team_id);
 
@@ -77,6 +95,12 @@ CREATE TABLE IF NOT EXISTS public.matches (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ALTER TABLE public.matches ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE public.matches DROP CONSTRAINT IF EXISTS matches_week_valid;
+ALTER TABLE public.matches ADD CONSTRAINT matches_week_valid
+    CHECK (LENGTH(BTRIM(week)) BETWEEN 1 AND 40) NOT VALID;
+ALTER TABLE public.matches DROP CONSTRAINT IF EXISTS matches_score_range;
+ALTER TABLE public.matches ADD CONSTRAINT matches_score_range
+    CHECK (score_a BETWEEN 0 AND 500 AND score_b BETWEEN 0 AND 500) NOT VALID;
 
 CREATE OR REPLACE FUNCTION public.validate_match_data()
 RETURNS TRIGGER
@@ -94,6 +118,14 @@ DECLARE
 BEGIN
     IF NEW.score_a < 0 OR NEW.score_a > 500 OR NEW.score_b < 0 OR NEW.score_b > 500 THEN
         RAISE EXCEPTION 'Game scores must be between 0 and 500';
+    END IF;
+    IF NEW.team_a_id IS NOT NULL AND NEW.team_a_id = NEW.team_b_id THEN
+        RAISE EXCEPTION 'A tournament team cannot play itself';
+    END IF;
+    IF (NEW.team_a_id IS NULL AND NULLIF(BTRIM(NEW.opponent_a_name), '') IS NULL)
+        OR (NEW.team_b_id IS NULL AND NULLIF(BTRIM(NEW.opponent_b_name), '') IS NULL)
+        OR LENGTH(NEW.opponent_a_name) > 80 OR LENGTH(NEW.opponent_b_name) > 80 THEN
+        RAISE EXCEPTION 'Each outside opponent must have a name of 1 to 80 characters';
     END IF;
 
     IF NEW.match_date !~ '^\d{4}-\d{2}-\d{2}$' THEN

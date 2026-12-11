@@ -79,6 +79,9 @@ test("adds player stats to a game after recording it", async ({ page }) => {
   await page.getByRole("button", { name: "Record game", exact: true }).click();
   await expect(page.getByText("No player stats", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add player stats" }).click();
+  await page.getByRole("textbox", { name: "Jordan Lee PTS" }).fill("501");
+  await page.getByRole("button", { name: "Save game", exact: true }).click();
+  await expect(page.getByText("Enter a whole number from 0 to 500 or NA for each player stat.")).toBeVisible();
   await page.getByRole("textbox", { name: "Jordan Lee PTS" }).fill("18");
   await page.getByRole("textbox", { name: "Jordan Lee REB" }).fill("NA");
   await page.getByRole("button", { name: "Save game", exact: true }).click();

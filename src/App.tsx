@@ -66,8 +66,8 @@ function parseDraftStat(value: string): StatValue {
   if (trimmed.toUpperCase() === "NA") return null;
   if (!trimmed) return 0;
   const parsed = Number(trimmed);
-  if (!Number.isInteger(parsed) || parsed < 0) {
-    throw new Error("Enter a non-negative whole number or NA for each player stat.");
+  if (!Number.isInteger(parsed) || parsed < 0 || parsed > 500) {
+    throw new Error("Enter a whole number from 0 to 500 or NA for each player stat.");
   }
   return parsed;
 }
