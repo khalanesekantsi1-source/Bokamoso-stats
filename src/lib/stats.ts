@@ -52,6 +52,7 @@ export function calculateStandings(teams: Team[], matches: Match[]): Standing[] 
 
 export function calculatePlayerTotals(matches: Match[]): PlayerTotals[] {
   const totals = new Map<string, PlayerTotals>();
+  const impactTotals = new Map<string, number>();
   for (const match of matches) {
     for (const line of match.box_scores) {
       const total = totals.get(line.player_id) ?? {
@@ -59,6 +60,8 @@ export function calculatePlayerTotals(matches: Match[]): PlayerTotals[] {
         player_name: line.player_name,
         team_id: line.team_id,
         games: 0,
+        pointsGames: 0,
+        impactGames: 0,
         impactPerGame: 0,
         points: 0,
         rebounds: 0,
@@ -69,38 +72,51 @@ export function calculatePlayerTotals(matches: Match[]): PlayerTotals[] {
         fouls: 0,
       };
       total.games += 1;
-      for (const { key } of STAT_FIELDS) total[key] += Number(line[key]) || 0;
+      if (line.points !== null && Number.isFinite(line.points)) {
+        total.points += line.points;
+        total.pointsGames += 1;
+      }
+      const impact = STAT_FIELDS.reduce((score, { key }) => {
+        const value = line[key];
+        if (value === null || !Number.isFinite(value)) return score;
+        if (key !== "points") total[key] += value;
+        const weight = {
+          points: 1,
+          rebounds: 1.2,
+          assists: 1.5,
+          steals: 2,
+          blocks: 2,
+          turnovers: -1.5,
+          fouls: -0.5,
+        }[key];
+        return score + value * weight;
+      }, 0);
+      if (STAT_FIELDS.some(({ key }) => line[key] !== null)) {
+        total.impactGames += 1;
+        impactTotals.set(line.player_id, (impactTotals.get(line.player_id) ?? 0) + impact);
+      }
       totals.set(line.player_id, total);
     }
   }
   return [...totals.values()]
     .map((total) => ({
       ...total,
-      impactPerGame: average(
-        total.points +
-          total.rebounds * 1.2 +
-          total.assists * 1.5 +
-          total.steals * 2 +
-          total.blocks * 2 -
-          total.turnovers * 1.5 -
-          total.fouls * 0.5,
-        total.games,
-      ),
+      impactPerGame: average(impactTotals.get(total.player_id) ?? 0, total.impactGames),
     }))
     .sort(
       (a, b) => b.impactPerGame - a.impactPerGame || b.points - a.points || a.player_name.localeCompare(b.player_name),
-  );
+    );
 }
 
 export function sanitizeBoxScore(line: BoxScore): BoxScore {
   return {
     ...line,
-    points: Math.max(0, Number(line.points) || 0),
-    rebounds: Math.max(0, Number(line.rebounds) || 0),
-    assists: Math.max(0, Number(line.assists) || 0),
-    steals: Math.max(0, Number(line.steals) || 0),
-    blocks: Math.max(0, Number(line.blocks) || 0),
-    turnovers: Math.max(0, Number(line.turnovers) || 0),
-    fouls: Math.max(0, Number(line.fouls) || 0),
+    points: line.points === null ? null : Math.max(0, Number(line.points) || 0),
+    rebounds: line.rebounds === null ? null : Math.max(0, Number(line.rebounds) || 0),
+    assists: line.assists === null ? null : Math.max(0, Number(line.assists) || 0),
+    steals: line.steals === null ? null : Math.max(0, Number(line.steals) || 0),
+    blocks: line.blocks === null ? null : Math.max(0, Number(line.blocks) || 0),
+    turnovers: line.turnovers === null ? null : Math.max(0, Number(line.turnovers) || 0),
+    fouls: line.fouls === null ? null : Math.max(0, Number(line.fouls) || 0),
   };
 }

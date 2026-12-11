@@ -93,4 +93,28 @@ describe("calculatePlayerTotals", () => {
     expect(calculatePlayerTotals(matches).map((player) => player.player_id))
       .toEqual(["all-around", "scorer"]);
   });
+
+  it("omits unavailable stats from impact and excludes all-NA games from MVP eligibility", () => {
+    const matches: Match[] = [{
+      id: "m1", week: "1", match_date: "2026-01-01",
+      team_a_id: "a", score_a: 75, team_b_id: "b", score_b: 60,
+      box_scores: [
+        {
+          player_id: "partial", player_name: "Partial Stats", team_id: "a",
+          points: 12, rebounds: null, assists: 3, steals: null, blocks: null, turnovers: null, fouls: null,
+        },
+        {
+          player_id: "unknown", player_name: "Unknown Stats", team_id: "a",
+          points: null, rebounds: null, assists: null, steals: null, blocks: null, turnovers: null, fouls: null,
+        },
+      ],
+      created_at: "",
+    }];
+
+    const totals = calculatePlayerTotals(matches);
+    expect(totals.find((player) => player.player_id === "partial"))
+      .toMatchObject({ points: 12, rebounds: 0, impactGames: 1, impactPerGame: 16.5 });
+    expect(totals.find((player) => player.player_id === "unknown"))
+      .toMatchObject({ pointsGames: 0, impactGames: 0, impactPerGame: 0 });
+  });
 });

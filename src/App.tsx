@@ -16,6 +16,7 @@ import {
   type PlayerTotals,
   type Standing,
   type StatKey,
+  type StatValue,
   type Team,
 } from "./types";
 
@@ -28,24 +29,71 @@ const pageItems: { id: Page; label: string; icon: string }[] = [
   { id: "matches", label: "Games", icon: "▣" },
 ];
 
-function emptyStats(): Pick<BoxScore, StatKey> {
+type BoxScoreDraft = Omit<BoxScore, StatKey> & Record<StatKey, string>;
+
+function emptyStats(): Record<StatKey, string> {
   return {
-    points: 0,
-    rebounds: 0,
-    assists: 0,
-    steals: 0,
-    blocks: 0,
-    turnovers: 0,
-    fouls: 0,
+    points: "0",
+    rebounds: "0",
+    assists: "0",
+    steals: "0",
+    blocks: "0",
+    turnovers: "0",
+    fouls: "0",
   };
 }
 
-function makeBoxScore(player: Player): BoxScore {
+function makeBoxScore(player: Player): BoxScoreDraft {
   return {
     player_id: player.id,
     player_name: player.name,
     team_id: player.team_id,
     ...emptyStats(),
+  };
+}
+
+function normalizeStatValue(value: unknown): StatValue {
+  if (value === null || (typeof value === "string" && value.trim().toUpperCase() === "NA")) {
+    return null;
+  }
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+}
+
+function parseDraftStat(value: string): StatValue {
+  const trimmed = value.trim();
+  if (trimmed.toUpperCase() === "NA") return null;
+  if (!trimmed) return 0;
+  const parsed = Number(trimmed);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new Error("Enter a non-negative whole number or NA for each player stat.");
+  }
+  return parsed;
+}
+
+function parseBoxScoreDraft(draft: BoxScoreDraft): BoxScore {
+  return {
+    ...draft,
+    points: parseDraftStat(draft.points),
+    rebounds: parseDraftStat(draft.rebounds),
+    assists: parseDraftStat(draft.assists),
+    steals: parseDraftStat(draft.steals),
+    blocks: parseDraftStat(draft.blocks),
+    turnovers: parseDraftStat(draft.turnovers),
+    fouls: parseDraftStat(draft.fouls),
+  };
+}
+
+function boxScoreToDraft(line: BoxScore): BoxScoreDraft {
+  return {
+    ...line,
+    points: line.points === null ? "NA" : String(line.points),
+    rebounds: line.rebounds === null ? "NA" : String(line.rebounds),
+    assists: line.assists === null ? "NA" : String(line.assists),
+    steals: line.steals === null ? "NA" : String(line.steals),
+    blocks: line.blocks === null ? "NA" : String(line.blocks),
+    turnovers: line.turnovers === null ? "NA" : String(line.turnovers),
+    fouls: line.fouls === null ? "NA" : String(line.fouls),
   };
 }
 
@@ -67,13 +115,13 @@ function normalizeBoxScores(value: unknown): BoxScore[] {
       player_id: row.player_id,
       player_name: row.player_name,
       team_id: row.team_id,
-      points: Number(row.points) || 0,
-      rebounds: Number(row.rebounds) || 0,
-      assists: Number(row.assists) || 0,
-      steals: Number(row.steals) || 0,
-      blocks: Number(row.blocks) || 0,
-      turnovers: Number(row.turnovers) || 0,
-      fouls: Number(row.fouls) || 0,
+      points: normalizeStatValue(row.points),
+      rebounds: normalizeStatValue(row.rebounds),
+      assists: normalizeStatValue(row.assists),
+      steals: normalizeStatValue(row.steals),
+      blocks: normalizeStatValue(row.blocks),
+      turnovers: normalizeStatValue(row.turnovers),
+      fouls: normalizeStatValue(row.fouls),
       fg_made: Number(row.fg_made) || 0,
       fg_attempted: Number(row.fg_attempted) || 0,
       three_made: Number(row.three_made) || 0,
@@ -248,6 +296,16 @@ function App() {
 
   const standings = useMemo(() => calculateStandings(teams, matches), [matches, teams]);
   const playerLeaders = useMemo(() => calculatePlayerTotals(matches), [matches]);
+  const mvpLeaders = useMemo(
+    () => playerLeaders.filter((player) => player.impactGames > 0),
+    [playerLeaders],
+  );
+  const scoringLeaders = useMemo(
+    () => playerLeaders
+      .filter((player) => player.pointsGames > 0)
+      .sort((a, b) => b.points - a.points || a.player_name.localeCompare(b.player_name)),
+    [playerLeaders],
+  );
 
   const pageTitle = pageItems.find((item) => item.id === page)?.label ?? "Overview";
 
@@ -335,7 +393,8 @@ function App() {
                   players={players}
                   matches={matches}
                   standings={standings}
-                  leaders={playerLeaders}
+                  mvpLeaders={mvpLeaders}
+                  scoringLeaders={scoringLeaders}
                   teamById={teamById}
                   onNavigate={setPage}
                 />
@@ -428,13 +487,63 @@ function SetupBanner(props: SetupBannerProps = {}) {
   );
 }
 
+function PlayerLeaderPanel({
+  title,
+  subtitle,
+  emptyText,
+  leaders,
+  metric,
+  players,
+  teamById,
+  onNavigate,
+}: {
+  title: string;
+  subtitle: string;
+  emptyText: string;
+  leaders: PlayerTotals[];
+  metric: "impact" | "points";
+  players: Player[];
+  teamById: Map<string, Team>;
+  onNavigate: (page: Page) => void;
+}) {
+  return (
+    <div className="panel leaders-panel">
+      <PanelHeading title={title} subtitle={subtitle} action="View players" onAction={() => onNavigate("players")} />
+      {leaders.length === 0 ? (
+        <EmptyState title="No ranked players yet" text={emptyText} />
+      ) : (
+        <div className="leader-list">
+          {leaders.slice(0, 5).map((leader, index) => {
+            const player = players.find((item) => item.id === leader.player_id);
+            return (
+              <div className="leader-row" key={leader.player_id}>
+                <span className="leader-rank">{String(index + 1).padStart(2, "0")}</span>
+                <PlayerPrivacyAvatar player={player} fallbackName={leader.player_name} />
+                <div className="leader-info">
+                  <strong>{displayPlayerName(player, leader.player_name)}</strong>
+                  <small>{teamById.get(leader.team_id)?.name ?? "Former player"}</small>
+                </div>
+                <div className="leader-score">
+                  <strong>{metric === "impact" ? leader.impactPerGame.toFixed(1) : leader.points}</strong>
+                  <small>{metric === "impact" ? "IMPACT/G" : "PTS"}</small>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 type OverviewPageProps = {
   brandTitle: string;
   teams: Team[];
   players: Player[];
   matches: Match[];
   standings: Standing[];
-  leaders: PlayerTotals[];
+  mvpLeaders: PlayerTotals[];
+  scoringLeaders: PlayerTotals[];
   teamById: Map<string, Team>;
   onNavigate: (page: Page) => void;
 };
@@ -445,7 +554,8 @@ function OverviewPage({
   players,
   matches,
   standings,
-  leaders,
+  mvpLeaders,
+  scoringLeaders,
   teamById,
   onNavigate,
 }: OverviewPageProps) {
@@ -496,26 +606,39 @@ function OverviewPage({
           )}
         </div>
 
-        <div className="panel leaders-panel">
-          <PanelHeading title="Season MVP" subtitle="Per-game impact: scoring, rebounds, assists, defense, turnovers & fouls" action="View players" onAction={() => onNavigate("players")} />
-          {leaders.length === 0 ? (
-            <EmptyState title="No player stats yet" text="Box scores will appear here after you record a game." />
-          ) : (
-            <div className="leader-list">
-              {leaders.slice(0, 5).map((leader, index) => {
-                const player = players.find((item) => item.id === leader.player_id);
-                return (
-                  <div className="leader-row" key={leader.player_id}>
-                    <span className="leader-rank">{String(index + 1).padStart(2, "0")}</span>
-                    <PlayerPrivacyAvatar player={player} fallbackName={leader.player_name} />
-                    <div className="leader-info"><strong>{displayPlayerName(player, leader.player_name)}</strong><small>{teamById.get(leader.team_id)?.name ?? "Former player"}</small></div>
-                    <div className="leader-score"><strong>{leader.impactPerGame.toFixed(1)}</strong><small>IMPACT/G</small></div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <PlayerLeaderPanel
+          title="Season MVP"
+          subtitle="Per-game impact from available stats; NA values are excluded."
+          emptyText="Add at least one recorded stat to rank MVP candidates."
+          leaders={mvpLeaders}
+          metric="impact"
+          players={players}
+          teamById={teamById}
+          onNavigate={onNavigate}
+        />
+      </section>
+
+      <section className="dashboard-grid">
+        <PlayerLeaderPanel
+          title="Season scoring leaders"
+          subtitle="Most recorded points across the season."
+          emptyText="Player point totals will appear after box scores are added."
+          leaders={scoringLeaders}
+          metric="points"
+          players={players}
+          teamById={teamById}
+          onNavigate={onNavigate}
+        />
+        <PlayerLeaderPanel
+          title="All-Bokamoso First Team"
+          subtitle="Top five players across all teams by all-around impact."
+          emptyText="Add recorded player stats to choose the First Team."
+          leaders={mvpLeaders.slice(0, 5)}
+          metric="impact"
+          players={players}
+          teamById={teamById}
+          onNavigate={onNavigate}
+        />
       </section>
 
       <section className="panel recent-panel">
@@ -981,7 +1104,7 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
   const [opponentBName, setOpponentBName] = useState("");
   const [scoreA, setScoreA] = useState("0");
   const [scoreB, setScoreB] = useState("0");
-  const [boxEntries, setBoxEntries] = useState<Record<string, BoxScore>>({});
+  const [boxEntries, setBoxEntries] = useState<Record<string, BoxScoreDraft>>({});
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -1036,7 +1159,7 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
     setOpponentBName(match.opponent_b_name ?? "");
     setScoreA(String(match.score_a));
     setScoreB(String(match.score_b));
-    setBoxEntries(Object.fromEntries(match.box_scores.map((line) => [line.player_id, line])));
+    setBoxEntries(Object.fromEntries(match.box_scores.map((line) => [line.player_id, boxScoreToDraft(line)])));
     setError("");
     setFormOpen(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1045,7 +1168,7 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
   function changeStat(player: Player, key: StatKey, value: string) {
     setBoxEntries((current) => {
       const box = current[player.id] ?? makeBoxScore(player);
-      return { ...current, [player.id]: { ...box, [key]: Number(value) || 0 } };
+      return { ...current, [player.id]: { ...box, [key]: value } };
     });
   }
 
@@ -1059,8 +1182,11 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
         if (allowed !== true) throw new Error("ADMIN_REQUIRED");
       }
       const boxScores = activePlayers
-        .map((player) => boxEntries[player.id] ?? makeBoxScore(player))
-        .filter((line) => STAT_FIELDS.some(({ key }) => line[key] > 0));
+        .map((player) => parseBoxScoreDraft(boxEntries[player.id] ?? makeBoxScore(player)))
+        .filter((line) => STAT_FIELDS.some(({ key }) => {
+          const value = line[key];
+          return value === null || value > 0;
+        }));
       const payload = matchSchema.parse({
         week: week || "Game",
         match_date: date,
@@ -1196,7 +1322,7 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
                 </div>
               </div>
 
-              <div className="box-score-heading"><div><h3>Player box scores</h3><p>Enter stats for players who appeared. Blank lines are excluded.</p></div><span className="stat-hint">PTS · REB · AST · STL · BLK · TOV · PF</span></div>
+              <div className="box-score-heading"><div><h3>Player box scores</h3><p>Enter stats for players who appeared. Type NA when a stat was not recorded; it is excluded from totals and MVP calculations.</p></div><span className="stat-hint">PTS · REB · AST · STL · BLK · TOV · PF</span></div>
               {activePlayers.length === 0 ? (
                 <div className="inline-hint">No players are assigned to these teams yet. You can save the score now and add box scores later by editing the game.</div>
               ) : (
@@ -1208,7 +1334,7 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
                         <div className="box-player"><PlayerAvatar name={player.name} photo={player.photo} small /><div><strong>{player.name}</strong><small>#{player.jersey} · {teamById.get(player.team_id)?.name}</small></div></div>
                         <div className="box-inputs">
                           {STAT_FIELDS.map(({ key, label }) => (
-                            <label key={key}><span>{label}</span><input type="number" min="0" aria-label={`${player.name} ${label}`} value={box[key]} onChange={(event) => changeStat(player, key, event.target.value)} /></label>
+                            <label key={key}><span>{label}</span><input type="text" aria-label={`${player.name} ${label}`} value={box[key]} onChange={(event) => changeStat(player, key, event.target.value)} /></label>
                           ))}
                         </div>
                       </div>

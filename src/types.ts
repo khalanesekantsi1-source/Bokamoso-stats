@@ -30,6 +30,8 @@ export const STAT_FIELDS = [
 
 export type StatKey = (typeof STAT_FIELDS)[number]["key"];
 
+export type StatValue = number | null;
+
 export type BoxScore = {
   player_id: string;
   player_name: string;
@@ -40,7 +42,7 @@ export type BoxScore = {
   three_attempted?: number;
   ft_made?: number;
   ft_attempted?: number;
-} & Record<StatKey, number>;
+} & Record<StatKey, StatValue>;
 
 export type Match = {
   id: string;
@@ -70,5 +72,7 @@ export type PlayerTotals = {
   player_name: string;
   team_id: string;
   games: number;
+  pointsGames: number;
+  impactGames: number;
   impactPerGame: number;
 } & Record<StatKey, number>;

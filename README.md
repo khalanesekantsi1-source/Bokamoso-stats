@@ -17,6 +17,11 @@ already run an older version of the schema, rerun the updated SQL to add externa
 support and preserve historical game records when a team is deleted. Local demo data does not
 sync across browsers or devices.
 
+Player box-score fields accept non-negative whole numbers or `NA` when a stat was not
+recorded. Unavailable stats are excluded from totals and MVP impact calculations rather than
+counted as zero. The dashboard shows scoring leaders separately from the all-around MVP and
+selects the All-Bokamoso First Team from the top five recorded MVP impact scores.
+
 ## Deploy to Vercel
 
 1. Push this repository to GitHub.

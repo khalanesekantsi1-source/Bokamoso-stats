@@ -58,14 +58,18 @@ test("adds player stats to a game after recording it", async ({ page }) => {
   await page.getByRole("button", { name: "Record game", exact: true }).click();
   await expect(page.getByText("No player stats", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Add player stats" }).click();
-  await page.getByRole("spinbutton", { name: "Jordan Lee PTS" }).fill("18");
-  await page.getByRole("spinbutton", { name: "Jordan Lee REB" }).fill("7");
+  await page.getByRole("textbox", { name: "Jordan Lee PTS" }).fill("18");
+  await page.getByRole("textbox", { name: "Jordan Lee REB" }).fill("NA");
   await page.getByRole("button", { name: "Save game", exact: true }).click();
   await expect(page.getByText("1 player line", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Season MVP" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Season scoring leaders" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "All-Bokamoso First Team" })).toBeVisible();
 
   await page.reload();
   await page.getByRole("button", { name: /^Games/ }).click();
   await page.getByRole("button", { name: "Edit player stats" }).click();
-  await expect(page.getByRole("spinbutton", { name: "Jordan Lee PTS" })).toHaveValue("18");
-  await expect(page.getByRole("spinbutton", { name: "Jordan Lee REB" })).toHaveValue("7");
+  await expect(page.getByRole("textbox", { name: "Jordan Lee PTS" })).toHaveValue("18");
+  await expect(page.getByRole("textbox", { name: "Jordan Lee REB" })).toHaveValue("NA");
 });
