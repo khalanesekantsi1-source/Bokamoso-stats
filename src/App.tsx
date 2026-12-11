@@ -5,6 +5,7 @@ import {
   isSupabaseConfigured,
   supabase,
 } from "./lib/supabase";
+import { readLocalData, updateLocalData } from "./lib/local-store";
 import {
   STAT_FIELDS,
   type BoxScore,
@@ -102,14 +103,18 @@ function App() {
   const [notice, setNotice] = useState("");
 
   const refreshData = useCallback(async () => {
-    if (!supabase) {
-      setLoading(false);
-      return;
-    }
-
     setLoading(true);
     setLoadError("");
     try {
+      if (!supabase) {
+        const data = readLocalData();
+        setTeams(data.teams);
+        setPlayers(data.players);
+        setMatches(data.matches);
+        setBrandTitle(data.brandTitle);
+        return;
+      }
+
       const [teamResult, playerResult, matchResult, settingsResult] = await Promise.all([
         supabase.from("teams").select("*").order("sort_order").order("name"),
         supabase.from("players").select("*").order("name"),
@@ -250,7 +255,7 @@ function App() {
           <div className="topbar-right">
             <span className="connection-state">
               <span className={`status-dot ${isSupabaseConfigured ? "connected" : ""}`} />
-              {isSupabaseConfigured ? "Supabase ready" : "Setup required"}
+              {isSupabaseConfigured ? "Supabase ready" : "Local demo"}
             </span>
             <div className="user-avatar">BH</div>
           </div>
@@ -325,10 +330,11 @@ function SetupBanner() {
     <div className="setup-banner">
       <span className="setup-icon">!</span>
       <div>
-        <strong>Connect your Supabase project</strong>
+        <strong>Local demo mode</strong>
         <p>
-          Add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> to a local
-          <code> .env.local</code> file and to Vercel’s project environment variables.
+          Teams, players, and games are saved only in this browser. To share data across devices,
+          add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> to the
+          deployment environment.
         </p>
       </div>
     </div>
@@ -547,19 +553,32 @@ function TeamsPage({ teams, players, matches, onRefresh, onNotice }: TeamPagePro
 
   async function saveTeam(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!supabase) return;
     setSaving(true);
     setError("");
     try {
       const payload = { name: name.trim(), logo: logo.trim() };
-      const result = editing
-        ? await supabase.from("teams").update(payload).eq("id", editing.id)
-        : await supabase.from("teams").insert({
-            id: crypto.randomUUID(),
-            ...payload,
-            sort_order: teams.length + 1,
-          });
-      if (result.error) throw result.error;
+      if (supabase) {
+        const result = editing
+          ? await supabase.from("teams").update(payload).eq("id", editing.id)
+          : await supabase.from("teams").insert({
+              id: crypto.randomUUID(),
+              ...payload,
+              sort_order: teams.length + 1,
+            });
+        if (result.error) throw result.error;
+      } else {
+        updateLocalData((data) => ({
+          ...data,
+          teams: editing
+            ? data.teams.map((team) => team.id === editing.id ? { ...team, ...payload } : team)
+            : [...data.teams, {
+                id: crypto.randomUUID(),
+                ...payload,
+                sort_order: data.teams.length + 1,
+                created_at: new Date().toISOString(),
+              }],
+        }));
+      }
       resetForm();
       onNotice(editing ? "Team updated." : "Team added.");
       await onRefresh();
@@ -571,14 +590,22 @@ function TeamsPage({ teams, players, matches, onRefresh, onNotice }: TeamPagePro
   }
 
   async function deleteTeam(team: Team) {
-    if (!supabase) return;
     const confirmed = window.confirm(
       `Delete ${team.name}? This also permanently deletes its players and matches because of the database cascade rule.`,
     );
     if (!confirmed) return;
     try {
-      const { error: deleteError } = await supabase.from("teams").delete().eq("id", team.id);
-      if (deleteError) throw deleteError;
+      if (supabase) {
+        const { error: deleteError } = await supabase.from("teams").delete().eq("id", team.id);
+        if (deleteError) throw deleteError;
+      } else {
+        updateLocalData((data) => ({
+          ...data,
+          teams: data.teams.filter((item) => item.id !== team.id),
+          players: data.players.filter((player) => player.team_id !== team.id),
+          matches: data.matches.filter((match) => match.team_a_id !== team.id && match.team_b_id !== team.id),
+        }));
+      }
       onNotice("Team and its related records deleted.");
       await onRefresh();
     } catch (deleteError) {
@@ -682,7 +709,6 @@ function PlayersPage({ teams, players, leaders, onRefresh, onNotice }: PlayersPa
 
   async function savePlayer(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!supabase) return;
     setSaving(true);
     setError("");
     try {
@@ -693,10 +719,23 @@ function PlayersPage({ teams, players, leaders, onRefresh, onNotice }: PlayersPa
         position: position.trim() || "G",
         photo: photo.trim(),
       };
-      const result = editing
-        ? await supabase.from("players").update(payload).eq("id", editing.id)
-        : await supabase.from("players").insert({ id: crypto.randomUUID(), ...payload });
-      if (result.error) throw result.error;
+      if (supabase) {
+        const result = editing
+          ? await supabase.from("players").update(payload).eq("id", editing.id)
+          : await supabase.from("players").insert({ id: crypto.randomUUID(), ...payload });
+        if (result.error) throw result.error;
+      } else {
+        updateLocalData((data) => ({
+          ...data,
+          players: editing
+            ? data.players.map((player) => player.id === editing.id ? { ...player, ...payload } : player)
+            : [...data.players, {
+                id: crypto.randomUUID(),
+                ...payload,
+                created_at: new Date().toISOString(),
+              }],
+        }));
+      }
       resetForm();
       onNotice(editing ? "Player updated." : "Player added.");
       await onRefresh();
@@ -708,10 +747,17 @@ function PlayersPage({ teams, players, leaders, onRefresh, onNotice }: PlayersPa
   }
 
   async function deletePlayer(player: Player) {
-    if (!supabase || !window.confirm(`Delete ${player.name} from the roster?`)) return;
+    if (!window.confirm(`Delete ${player.name} from the roster?`)) return;
     try {
-      const { error: deleteError } = await supabase.from("players").delete().eq("id", player.id);
-      if (deleteError) throw deleteError;
+      if (supabase) {
+        const { error: deleteError } = await supabase.from("players").delete().eq("id", player.id);
+        if (deleteError) throw deleteError;
+      } else {
+        updateLocalData((data) => ({
+          ...data,
+          players: data.players.filter((item) => item.id !== player.id),
+        }));
+      }
       onNotice("Player deleted.");
       await onRefresh();
     } catch (deleteError) {
@@ -856,7 +902,6 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
 
   async function saveMatch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!supabase) return;
     if (teamAId === teamBId) {
       setError("Choose two different teams for the game.");
       return;
@@ -876,10 +921,23 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
         score_b: Number(scoreB),
         box_scores: boxScores,
       };
-      const result = editing
-        ? await supabase.from("matches").update(payload).eq("id", editing.id)
-        : await supabase.from("matches").insert({ id: crypto.randomUUID(), ...payload });
-      if (result.error) throw result.error;
+      if (supabase) {
+        const result = editing
+          ? await supabase.from("matches").update(payload).eq("id", editing.id)
+          : await supabase.from("matches").insert({ id: crypto.randomUUID(), ...payload });
+        if (result.error) throw result.error;
+      } else {
+        updateLocalData((data) => ({
+          ...data,
+          matches: editing
+            ? data.matches.map((match) => match.id === editing.id ? { ...match, ...payload } : match)
+            : [...data.matches, {
+                id: crypto.randomUUID(),
+                ...payload,
+                created_at: new Date().toISOString(),
+              }],
+        }));
+      }
       resetForm();
       onNotice(editing ? "Game updated." : "Game recorded.");
       await onRefresh();
@@ -891,10 +949,17 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
   }
 
   async function deleteMatch(match: Match) {
-    if (!supabase || !window.confirm(`Delete ${match.week} and its box score?`)) return;
+    if (!window.confirm(`Delete ${match.week} and its box score?`)) return;
     try {
-      const { error: deleteError } = await supabase.from("matches").delete().eq("id", match.id);
-      if (deleteError) throw deleteError;
+      if (supabase) {
+        const { error: deleteError } = await supabase.from("matches").delete().eq("id", match.id);
+        if (deleteError) throw deleteError;
+      } else {
+        updateLocalData((data) => ({
+          ...data,
+          matches: data.matches.filter((item) => item.id !== match.id),
+        }));
+      }
       onNotice("Game deleted.");
       await onRefresh();
     } catch (deleteError) {

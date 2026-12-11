@@ -296,7 +296,7 @@ input::placeholder { color: #607064; }
   .box-score-heading { align-items: flex-start; flex-direction: column; gap: 7px; }
   .box-score-row { align-items: flex-start; flex-direction: column; }
   .box-player { min-width: 0; }
-  .box-inputs { max-width: none; }
+  .box-inputs { grid-template-columns: repeat(7, minmax(0, 1fr)); max-width: none; }
   .box-inputs input { height: 32px; }
   .page-footer { align-items: flex-start; flex-direction: column; gap: 5px; }
   .setup-banner { padding: 12px; }

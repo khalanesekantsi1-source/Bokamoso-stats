@@ -7,11 +7,12 @@ player roster management, game scores, player box scores, standings, and season 
 
 1. Install Node.js 20.19+ or 22.12+.
 2. Install dependencies with `npm install`.
-3. Copy `.env.example` to `.env.local` and set your Supabase project URL and anon/publishable key.
+3. Optionally copy `.env.example` to `.env.local` and set your Supabase project URL and anon/publishable key. Without these values, the app runs in local demo mode and saves data in the current browser.
 4. Start the development server with `npm run dev`.
 
-The app expects the tables in [`supabase/schema.sql`](./supabase/schema.sql). If you have
-already run the schema in Supabase, do not run it again just to deploy the frontend.
+Supabase mode expects the tables in [`supabase/schema.sql`](./supabase/schema.sql). If you have
+already run the schema in Supabase, do not run it again just to deploy the frontend. Local demo
+data does not sync across browsers or devices.
 
 ## Deploy to Vercel
 
