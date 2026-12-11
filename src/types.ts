@@ -3,6 +3,7 @@ export type Team = {
   name: string;
   logo: string;
   sort_order: number;
+  version?: number;
   created_at: string;
 };
 
@@ -15,6 +16,7 @@ export type Player = {
   photo: string;
   privacy_name_hidden?: boolean;
   privacy_photo_hidden?: boolean;
+  version?: number;
   created_at: string;
 };
 
@@ -55,6 +57,7 @@ export type Match = {
   opponent_b_name?: string | null;
   score_b: number;
   box_scores: BoxScore[];
+  version?: number;
   created_at: string;
 };
 

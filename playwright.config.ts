@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const previewBuild = process.env.PLAYWRIGHT_PREVIEW === "true";
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -23,7 +25,9 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "npm run preview -- --host 127.0.0.1",
+    command: previewBuild
+      ? "npm run preview -- --host 127.0.0.1 --port 4173"
+      : "npm run dev -- --host 127.0.0.1 --port 4173",
     port: 4173,
     reuseExistingServer: true,
   },

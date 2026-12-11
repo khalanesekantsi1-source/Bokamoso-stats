@@ -15,6 +15,18 @@ CREATE TABLE IF NOT EXISTS public.admin_users (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS public.audit_log (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    table_name TEXT NOT NULL,
+    record_id TEXT NOT NULL,
+    operation TEXT NOT NULL CHECK (operation IN ('INSERT', 'UPDATE', 'DELETE')),
+    changed_by UUID REFERENCES auth.users(id) ON DELETE SET NULL,
+    changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    old_data JSONB,
+    new_data JSONB
+);
+CREATE INDEX IF NOT EXISTS idx_audit_log_changed_at ON public.audit_log(changed_at DESC);
+
 INSERT INTO public.program_settings (id, brand_title)
 VALUES ('default', 'BOKAMOSO HoopsAnalytics')
 ON CONFLICT (id) DO NOTHING;
@@ -27,6 +39,7 @@ CREATE TABLE IF NOT EXISTS public.teams (
     sort_order INTEGER NOT NULL DEFAULT 0,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE public.teams ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
 
 INSERT INTO public.teams (id, name, logo, sort_order) VALUES
     ('t1', 'Team 1', '', 1),
@@ -45,6 +58,7 @@ CREATE TABLE IF NOT EXISTS public.players (
     photo TEXT NOT NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE public.players ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
 
 CREATE INDEX IF NOT EXISTS idx_players_team_id ON public.players(team_id);
 
@@ -62,6 +76,107 @@ CREATE TABLE IF NOT EXISTS public.matches (
     box_scores JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE public.matches ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+
+CREATE OR REPLACE FUNCTION public.validate_match_data()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    box_line JSONB;
+    stat_field TEXT;
+    stat_value JSONB;
+    made_field TEXT;
+    attempted_field TEXT;
+    made_value JSONB;
+    attempted_value JSONB;
+BEGIN
+    IF NEW.score_a < 0 OR NEW.score_a > 500 OR NEW.score_b < 0 OR NEW.score_b > 500 THEN
+        RAISE EXCEPTION 'Game scores must be between 0 and 500';
+    END IF;
+
+    IF NEW.match_date !~ '^\d{4}-\d{2}-\d{2}$' THEN
+        RAISE EXCEPTION 'Game date must be a valid YYYY-MM-DD date';
+    END IF;
+    BEGIN
+        IF to_char(NEW.match_date::DATE, 'YYYY-MM-DD') <> NEW.match_date THEN
+            RAISE EXCEPTION 'Game date must be a valid YYYY-MM-DD date';
+        END IF;
+    EXCEPTION WHEN OTHERS THEN
+        RAISE EXCEPTION 'Game date must be a valid YYYY-MM-DD date';
+    END;
+
+    IF jsonb_typeof(NEW.box_scores) IS DISTINCT FROM 'array' THEN
+        RAISE EXCEPTION 'Box scores must be a JSON array';
+    END IF;
+
+    FOR box_line IN SELECT value FROM jsonb_array_elements(NEW.box_scores)
+    LOOP
+        IF jsonb_typeof(box_line) IS DISTINCT FROM 'object'
+            OR jsonb_typeof(box_line -> 'player_id') IS DISTINCT FROM 'string'
+            OR jsonb_typeof(box_line -> 'player_name') IS DISTINCT FROM 'string'
+            OR jsonb_typeof(box_line -> 'team_id') IS DISTINCT FROM 'string'
+            OR NULLIF(BTRIM(box_line ->> 'player_id'), '') IS NULL
+            OR NULLIF(BTRIM(box_line ->> 'player_name'), '') IS NULL
+            OR NULLIF(BTRIM(box_line ->> 'team_id'), '') IS NULL THEN
+            RAISE EXCEPTION 'Each box score must identify a player and team';
+        END IF;
+
+        FOREACH stat_field IN ARRAY ARRAY[
+            'points', 'rebounds', 'assists', 'steals', 'blocks', 'turnovers', 'fouls',
+            'fg_made', 'fg_attempted', 'three_made', 'three_attempted', 'ft_made', 'ft_attempted'
+        ]
+        LOOP
+            stat_value := box_line -> stat_field;
+            IF stat_value IS NULL OR stat_value = 'null'::JSONB
+                OR (jsonb_typeof(stat_value) = 'string' AND UPPER(BTRIM(stat_value #>> '{}')) = 'NA') THEN
+                CONTINUE;
+            END IF;
+            IF jsonb_typeof(stat_value) IS DISTINCT FROM 'number' THEN
+                RAISE EXCEPTION 'Box-score values must be whole numbers from 0 to 500, null, or NA';
+            END IF;
+            IF (stat_value #>> '{}')::NUMERIC < 0
+                OR (stat_value #>> '{}')::NUMERIC > 500
+                OR TRUNC((stat_value #>> '{}')::NUMERIC) <> (stat_value #>> '{}')::NUMERIC THEN
+                RAISE EXCEPTION 'Box-score values must be whole numbers from 0 to 500, null, or NA';
+            END IF;
+        END LOOP;
+
+        FOREACH made_field IN ARRAY ARRAY['fg_made', 'three_made', 'ft_made']
+        LOOP
+            attempted_field := CASE made_field
+                WHEN 'fg_made' THEN 'fg_attempted'
+                WHEN 'three_made' THEN 'three_attempted'
+                ELSE 'ft_attempted'
+            END;
+            made_value := box_line -> made_field;
+            attempted_value := box_line -> attempted_field;
+            IF jsonb_typeof(made_value) = 'number' AND jsonb_typeof(attempted_value) = 'number' THEN
+                IF (made_value #>> '{}')::NUMERIC > (attempted_value #>> '{}')::NUMERIC THEN
+                    RAISE EXCEPTION 'Made shots cannot exceed attempted shots';
+                END IF;
+            END IF;
+        END LOOP;
+    END LOOP;
+
+    IF EXISTS (
+        SELECT 1
+        FROM jsonb_array_elements(NEW.box_scores) AS line(value)
+        GROUP BY line.value ->> 'player_id'
+        HAVING COUNT(*) > 1
+    ) THEN
+        RAISE EXCEPTION 'A player can have only one box-score line per game';
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS validate_match_data ON public.matches;
+CREATE TRIGGER validate_match_data
+    BEFORE INSERT OR UPDATE ON public.matches
+    FOR EACH ROW EXECUTE FUNCTION public.validate_match_data();
 
 CREATE INDEX IF NOT EXISTS idx_matches_created_at ON public.matches(created_at DESC);
 
@@ -90,14 +205,14 @@ ALTER TABLE public.matches
 
 -- =====================================================================
 -- Row Level Security (RLS)
--- Enable RLS and allow public/anon read & write for quick tournament use.
--- Tighten these policies later if you add Supabase Auth login.
+-- Public reads go through privacy-filtered views. Writes are admin-only.
 -- =====================================================================
 ALTER TABLE public.program_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.teams ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.players ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.matches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.admin_users ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.audit_log ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.players
     ADD COLUMN IF NOT EXISTS privacy_name_hidden BOOLEAN NOT NULL DEFAULT false,
@@ -115,6 +230,80 @@ AS $$
         WHERE user_id = auth.uid()
     );
 $$;
+
+CREATE OR REPLACE FUNCTION public.bump_record_version()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    NEW.version := OLD.version + 1;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS bump_team_version ON public.teams;
+CREATE TRIGGER bump_team_version
+    BEFORE UPDATE ON public.teams
+    FOR EACH ROW EXECUTE FUNCTION public.bump_record_version();
+DROP TRIGGER IF EXISTS bump_player_version ON public.players;
+CREATE TRIGGER bump_player_version
+    BEFORE UPDATE ON public.players
+    FOR EACH ROW EXECUTE FUNCTION public.bump_record_version();
+DROP TRIGGER IF EXISTS bump_match_version ON public.matches;
+CREATE TRIGGER bump_match_version
+    BEFORE UPDATE ON public.matches
+    FOR EACH ROW EXECUTE FUNCTION public.bump_record_version();
+
+CREATE OR REPLACE FUNCTION public.log_record_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    old_row JSONB;
+    new_row JSONB;
+    changed_id TEXT;
+BEGIN
+    IF TG_OP = 'INSERT' THEN
+        new_row := to_jsonb(NEW);
+        changed_id := new_row ->> 'id';
+    ELSIF TG_OP = 'UPDATE' THEN
+        old_row := to_jsonb(OLD);
+        new_row := to_jsonb(NEW);
+        changed_id := new_row ->> 'id';
+    ELSE
+        old_row := to_jsonb(OLD);
+        changed_id := old_row ->> 'id';
+    END IF;
+
+    INSERT INTO public.audit_log(table_name, record_id, operation, changed_by, old_data, new_data)
+    VALUES (TG_TABLE_NAME, changed_id, TG_OP, auth.uid(), old_row, new_row);
+
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS audit_program_settings_changes ON public.program_settings;
+CREATE TRIGGER audit_program_settings_changes
+    AFTER INSERT OR UPDATE OR DELETE ON public.program_settings
+    FOR EACH ROW EXECUTE FUNCTION public.log_record_change();
+DROP TRIGGER IF EXISTS audit_team_changes ON public.teams;
+CREATE TRIGGER audit_team_changes
+    AFTER INSERT OR UPDATE OR DELETE ON public.teams
+    FOR EACH ROW EXECUTE FUNCTION public.log_record_change();
+DROP TRIGGER IF EXISTS audit_player_changes ON public.players;
+CREATE TRIGGER audit_player_changes
+    AFTER INSERT OR UPDATE OR DELETE ON public.players
+    FOR EACH ROW EXECUTE FUNCTION public.log_record_change();
+DROP TRIGGER IF EXISTS audit_match_changes ON public.matches;
+CREATE TRIGGER audit_match_changes
+    AFTER INSERT OR UPDATE OR DELETE ON public.matches
+    FOR EACH ROW EXECUTE FUNCTION public.log_record_change();
 
 REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
@@ -134,18 +323,95 @@ CREATE POLICY "Admins manage teams" ON public.teams
     FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
 
 DROP POLICY IF EXISTS "Public read players" ON public.players;
-CREATE POLICY "Public read players" ON public.players
-    FOR SELECT USING (true);
 DROP POLICY IF EXISTS "Admins manage players" ON public.players;
 CREATE POLICY "Admins manage players" ON public.players
     FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
 
 DROP POLICY IF EXISTS "Public read matches" ON public.matches;
-CREATE POLICY "Public read matches" ON public.matches
-    FOR SELECT USING (true);
 DROP POLICY IF EXISTS "Admins manage matches" ON public.matches;
 CREATE POLICY "Admins manage matches" ON public.matches
     FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Admins read audit log" ON public.audit_log;
+CREATE POLICY "Admins read audit log" ON public.audit_log
+    FOR SELECT USING (public.is_admin());
+REVOKE ALL ON public.audit_log FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.audit_log TO authenticated;
+
+-- Public views retain public stats while applying player privacy settings in the database.
+CREATE OR REPLACE VIEW public.public_players
+WITH (security_barrier = true)
+AS
+SELECT
+    id,
+    team_id,
+    CASE
+        WHEN privacy_name_hidden THEN
+            'Player #' || COALESCE(NULLIF(jersey, 0)::TEXT, '—')
+        ELSE name
+    END AS name,
+    jersey,
+    position,
+    CASE WHEN privacy_photo_hidden THEN '' ELSE photo END AS photo,
+    privacy_name_hidden,
+    privacy_photo_hidden,
+    created_at
+FROM public.players;
+
+CREATE OR REPLACE VIEW public.public_matches
+WITH (security_barrier = true)
+AS
+SELECT
+    matches.id,
+    matches.week,
+    matches.match_date,
+    matches.team_a_id,
+    matches.opponent_a_name,
+    matches.score_a,
+    matches.team_b_id,
+    matches.opponent_b_name,
+    matches.score_b,
+    COALESCE(
+        (
+            SELECT jsonb_agg(
+                CASE
+                    WHEN jsonb_typeof(box_scores.value) = 'object' THEN
+                        jsonb_set(
+                            box_scores.value,
+                            '{player_name}',
+                            to_jsonb(
+                                CASE
+                                    WHEN players.id IS NULL THEN 'Former player'
+                                    WHEN players.privacy_name_hidden THEN
+                                        'Player #' || COALESCE(NULLIF(players.jersey, 0)::TEXT, '—')
+                                    ELSE players.name
+                                END
+                            ),
+                            true
+                        )
+                    ELSE box_scores.value
+                END
+                ORDER BY box_scores.ordinality
+            )
+            FROM jsonb_array_elements(
+                CASE
+                    WHEN jsonb_typeof(matches.box_scores) = 'array' THEN matches.box_scores
+                    ELSE '[]'::jsonb
+                END
+            ) WITH ORDINALITY AS box_scores(value, ordinality)
+            LEFT JOIN public.players AS players
+                ON players.id = (box_scores.value ->> 'player_id')
+        ),
+        '[]'::jsonb
+    ) AS box_scores,
+    matches.created_at
+FROM public.matches AS matches;
+
+-- Raw identities and match snapshots are readable only by admins. The views above
+-- are owned by the schema owner and expose only privacy-filtered public projections.
+REVOKE SELECT ON public.players, public.matches FROM PUBLIC, anon;
+GRANT SELECT ON public.players, public.matches TO authenticated;
+GRANT SELECT ON public.public_players, public.public_matches TO anon, authenticated;
 
 DROP POLICY IF EXISTS "Admin users are private" ON public.admin_users;
 CREATE POLICY "Admin users are private" ON public.admin_users

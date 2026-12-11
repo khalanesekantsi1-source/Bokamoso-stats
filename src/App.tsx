@@ -20,13 +20,14 @@ import {
   type Team,
 } from "./types";
 
-type Page = "overview" | "teams" | "players" | "matches" | "privacy";
+type Page = "overview" | "teams" | "players" | "matches" | "privacy" | "audit";
 
 const pageItems: { id: Page; label: string; icon: string }[] = [
   { id: "overview", label: "Overview", icon: "◫" },
   { id: "teams", label: "Teams", icon: "⌂" },
   { id: "players", label: "Players", icon: "◎" },
   { id: "matches", label: "Games", icon: "▣" },
+  { id: "audit", label: "Change history", icon: "↻" },
 ];
 
 type BoxScoreDraft = Omit<BoxScore, StatKey> & Record<StatKey, string>;
@@ -184,7 +185,7 @@ function App() {
 
   const refreshAdminStatus = useCallback(async () => {
     if (!supabase) {
-      setIsAdmin(true);
+      setIsAdmin(import.meta.env.DEV);
       return;
     }
     const { data, error } = await supabase.rpc("is_admin");
@@ -197,7 +198,7 @@ function App() {
 
   useEffect(() => {
     if (!supabase) {
-      setIsAdmin(true);
+      setIsAdmin(import.meta.env.DEV);
       return;
     }
     void refreshAdminStatus();
@@ -251,8 +252,8 @@ function App() {
 
       const [teamResult, playerResult, matchResult, settingsResult] = await Promise.all([
         supabase.from("teams").select("*").order("sort_order").order("name"),
-        supabase.from("players").select("*").order("name"),
-        supabase.from("matches").select("*").order("match_date", { ascending: false }),
+        supabase.from(isAdmin ? "players" : "public_players").select("*").order("name"),
+        supabase.from(isAdmin ? "matches" : "public_matches").select("*").order("match_date", { ascending: false }),
         supabase.from("program_settings").select("brand_title").eq("id", "default").maybeSingle(),
       ]);
 
@@ -277,11 +278,11 @@ function App() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isAdmin]);
 
   useEffect(() => {
     void refreshData();
-  }, [refreshData]);
+  }, [refreshData, isAdmin]);
 
   useEffect(() => {
     if (!notice) return;
@@ -307,7 +308,16 @@ function App() {
     [playerLeaders],
   );
 
-  const pageTitle = pageItems.find((item) => item.id === page)?.label ?? "Overview";
+  const visiblePageItems = isAdmin && isSupabaseConfigured
+    ? pageItems
+    : pageItems.filter((item) => item.id !== "audit");
+  const pageTitle = visiblePageItems.find((item) => item.id === page)?.label ?? "Overview";
+
+  useEffect(() => {
+    if ((!isAdmin || !isSupabaseConfigured) && page === "audit") {
+      setPage("overview");
+    }
+  }, [isAdmin, page]);
 
   return (
     <div className="app-shell">
@@ -317,7 +327,7 @@ function App() {
         </a>
         <div className="sidebar-label">WORKSPACE</div>
         <nav className="navigation" aria-label="Main navigation">
-          {pageItems.map((item) => (
+          {visiblePageItems.map((item) => (
             <button
               className={`nav-item ${page === item.id ? "active" : ""}`}
               key={item.id}
@@ -393,6 +403,7 @@ function App() {
                   mvpLeaders={mvpLeaders}
                   scoringLeaders={scoringLeaders}
                   teamById={teamById}
+                  isAdmin={isAdmin}
                   onNavigate={setPage}
                 />
               )}
@@ -401,6 +412,7 @@ function App() {
                   teams={teams}
                   players={players}
                   matches={matches}
+                  isAdmin={isAdmin}
                   onRefresh={refreshData}
                   onNotice={setNotice}
                 />
@@ -410,6 +422,7 @@ function App() {
                   teams={teams}
                   players={players}
                   leaders={playerLeaders}
+                  isAdmin={isAdmin}
                   onRefresh={refreshData}
                   onNotice={setNotice}
                 />
@@ -420,11 +433,13 @@ function App() {
                   players={players}
                   matches={matches}
                   teamById={teamById}
+                  isAdmin={isAdmin}
                   onRefresh={refreshData}
                   onNotice={setNotice}
                 />
               )}
               {page === "privacy" && <PrivacyPage />}
+              {page === "audit" && isAdmin && isSupabaseConfigured && <AuditPage />}
             </>
           )}
         </div>
@@ -542,6 +557,7 @@ type OverviewPageProps = {
   mvpLeaders: PlayerTotals[];
   scoringLeaders: PlayerTotals[];
   teamById: Map<string, Team>;
+  isAdmin: boolean;
   onNavigate: (page: Page) => void;
 };
 
@@ -554,6 +570,7 @@ function OverviewPage({
   mvpLeaders,
   scoringLeaders,
   teamById,
+  isAdmin,
   onNavigate,
 }: OverviewPageProps) {
   const totalPoints = matches.reduce((total, match) => total + match.score_a + match.score_b, 0);
@@ -566,9 +583,11 @@ function OverviewPage({
           <h1>{brandTitle}</h1>
           <p className="page-subtitle">A clear view of your tournament, from opening tip to final buzzer.</p>
         </div>
-        <button className="button button-primary" onClick={() => onNavigate("matches")}>
-          <span aria-hidden="true">＋</span> Record a game
-        </button>
+        {isAdmin && (
+          <button className="button button-primary" onClick={() => onNavigate("matches")}>
+            <span aria-hidden="true">＋</span> Record a game
+          </button>
+        )}
       </section>
 
       <section className="stat-cards" aria-label="Tournament summary">
@@ -738,11 +757,12 @@ type TeamPageProps = {
   teams: Team[];
   players: Player[];
   matches: Match[];
+  isAdmin: boolean;
   onRefresh: () => Promise<void>;
   onNotice: (message: string) => void;
 };
 
-function TeamsPage({ teams, players, matches, onRefresh, onNotice }: TeamPageProps) {
+function TeamsPage({ teams, players, matches, isAdmin, onRefresh, onNotice }: TeamPageProps) {
   const [editing, setEditing] = useState<Team | null>(null);
   const [name, setName] = useState("");
   const [logo, setLogo] = useState("");
@@ -776,13 +796,19 @@ function TeamsPage({ teams, players, matches, onRefresh, onNotice }: TeamPagePro
       const payload = teamSchema.parse({ name, logo });
       if (supabase) {
         const result = editing
-          ? await supabase.from("teams").update(payload).eq("id", editing.id)
+          ? await supabase.from("teams").update(payload)
+              .eq("id", editing.id)
+              .eq("version", editing.version ?? 1)
+              .select("id")
           : await supabase.from("teams").insert({
               id: crypto.randomUUID(),
               ...payload,
               sort_order: teams.length + 1,
             });
         if (result.error) throw result.error;
+        if (editing && result.data?.length !== 1) {
+          throw new Error("This team changed since you opened it. Reload the page and try again.");
+        }
       } else {
         updateLocalData((data) => ({
           ...data,
@@ -810,7 +836,7 @@ function TeamsPage({ teams, players, matches, onRefresh, onNotice }: TeamPagePro
 
   async function deleteTeam(team: Team) {
     const confirmed = window.confirm(
-      `Delete ${team.name}? This also permanently deletes its players and matches because of the database cascade rule.`,
+      `Delete ${team.name}? This permanently deletes its players. Existing games are kept, but the team becomes an outside opponent in those results.`,
     );
     if (!confirmed) return;
     try {
@@ -845,8 +871,8 @@ function TeamsPage({ teams, players, matches, onRefresh, onNotice }: TeamPagePro
   return (
     <>
       <PageIntro eyebrow="TOURNAMENT SETUP" title="Teams" subtitle="Build your league and keep every roster under one roof." />
-      <div className="management-layout">
-        <section className="panel form-panel">
+      <div className={`management-layout${isAdmin ? "" : " read-only-management"}`}>
+        {isAdmin && <section className="panel form-panel">
           <PanelHeading title={editing ? "Edit team" : "Add a team"} subtitle="Set up the name and optional logo." />
           <form className="stack-form" onSubmit={(event) => void saveTeam(event)}>
             <label>Team name<input required maxLength={60} value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. City Falcons" /></label>
@@ -857,7 +883,7 @@ function TeamsPage({ teams, players, matches, onRefresh, onNotice }: TeamPagePro
               <button className="button button-primary" type="submit" disabled={saving}>{saving ? "Saving…" : editing ? "Save changes" : "Add team"}</button>
             </div>
           </form>
-        </section>
+        </section>}
 
         <section className="team-grid">
           {teams.map((team) => {
@@ -868,10 +894,10 @@ function TeamsPage({ teams, players, matches, onRefresh, onNotice }: TeamPagePro
                 <div className="team-card-top"><TeamAvatar team={team} /><span className="team-order">TEAM {String(team.sort_order).padStart(2, "0")}</span></div>
                 <h3>{team.name}</h3>
                 <p>{teamPlayers} {teamPlayers === 1 ? "player" : "players"} <span>·</span> {teamGames} {teamGames === 1 ? "game" : "games"}</p>
-                <div className="card-actions">
+                {isAdmin && <div className="card-actions">
                   <button className="button button-small button-outline" onClick={() => startEdit(team)}>Edit</button>
                   <button className="icon-button danger" aria-label={`Delete ${team.name}`} onClick={() => void deleteTeam(team)}>×</button>
-                </div>
+                </div>}
               </article>
             );
           })}
@@ -897,11 +923,12 @@ type PlayersPageProps = {
   teams: Team[];
   players: Player[];
   leaders: PlayerTotals[];
+  isAdmin: boolean;
   onRefresh: () => Promise<void>;
   onNotice: (message: string) => void;
 };
 
-function PlayersPage({ teams, players, leaders, onRefresh, onNotice }: PlayersPageProps) {
+function PlayersPage({ teams, players, leaders, isAdmin, onRefresh, onNotice }: PlayersPageProps) {
   const [editing, setEditing] = useState<Player | null>(null);
   const [name, setName] = useState("");
   const [teamId, setTeamId] = useState("");
@@ -964,9 +991,15 @@ function PlayersPage({ teams, players, leaders, onRefresh, onNotice }: PlayersPa
       };
       if (supabase) {
         const result = editing
-          ? await supabase.from("players").update({ ...payload, ...privacyPayload }).eq("id", editing.id)
+          ? await supabase.from("players").update({ ...payload, ...privacyPayload })
+              .eq("id", editing.id)
+              .eq("version", editing.version ?? 1)
+              .select("id")
           : await supabase.from("players").insert({ id: crypto.randomUUID(), ...payload, ...privacyPayload });
         if (result.error) throw result.error;
+        if (editing && result.data?.length !== 1) {
+          throw new Error("This player changed since you opened it. Reload the page and try again.");
+        }
       } else {
         updateLocalData((data) => ({
           ...data,
@@ -1019,8 +1052,8 @@ function PlayersPage({ teams, players, leaders, onRefresh, onNotice }: PlayersPa
   return (
     <>
       <PageIntro eyebrow="ROSTER MANAGEMENT" title="Players" subtitle="Know your roster and follow the numbers behind every performance." />
-      <div className="management-layout">
-        <section className="panel form-panel">
+      <div className={`management-layout${isAdmin ? "" : " read-only-management"}`}>
+        {isAdmin && <section className="panel form-panel">
           <PanelHeading title={editing ? "Edit player" : "Add a player"} subtitle="Player details and team assignment." />
           {teams.length === 0 ? (
             <EmptyState title="Add a team first" text="Player profiles need to belong to a team." />
@@ -1045,7 +1078,7 @@ function PlayersPage({ teams, players, leaders, onRefresh, onNotice }: PlayersPa
               </div>
             </form>
           )}
-        </section>
+        </section>}
 
         <section className="panel roster-panel">
           <div className="roster-toolbar">
@@ -1067,7 +1100,7 @@ function PlayersPage({ teams, players, leaders, onRefresh, onNotice }: PlayersPa
                     <PlayerPrivacyAvatar player={player} fallbackName={player.name} />
                     <div className="roster-player"><strong>{displayPlayerName(player, player.name)}</strong><small><span className="jersey-tag">#{player.jersey}</span> {player.position} <span>·</span> {team?.name ?? "Unknown team"}</small></div>
                     <div className="roster-stats"><span><strong>{stats?.points ?? 0}</strong><small>PTS</small></span><span><strong>{stats?.rebounds ?? 0}</strong><small>REB</small></span><span><strong>{stats?.assists ?? 0}</strong><small>AST</small></span></div>
-                    <div className="roster-actions"><button className="icon-button" aria-label={`Edit ${player.name}`} onClick={() => startEdit(player)}>✎</button><button className="icon-button danger" aria-label={`Delete ${player.name}`} onClick={() => void deletePlayer(player)}>×</button></div>
+                    {isAdmin && <div className="roster-actions"><button className="icon-button" aria-label={`Edit ${player.name}`} onClick={() => startEdit(player)}>✎</button><button className="icon-button danger" aria-label={`Delete ${player.name}`} onClick={() => void deletePlayer(player)}>×</button></div>}
                   </article>
                 );
               })}
@@ -1084,11 +1117,12 @@ type MatchesPageProps = {
   players: Player[];
   matches: Match[];
   teamById: Map<string, Team>;
+  isAdmin: boolean;
   onRefresh: () => Promise<void>;
   onNotice: (message: string) => void;
 };
 
-function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }: MatchesPageProps) {
+function MatchesPage({ teams, players, matches, teamById, isAdmin, onRefresh, onNotice }: MatchesPageProps) {
   const [editing, setEditing] = useState<Match | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [week, setWeek] = useState("Game 1");
@@ -1201,9 +1235,15 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
       const fullPayload = { ...payload, box_scores: boxScores };
       if (supabase) {
         const result = editing
-          ? await supabase.from("matches").update(fullPayload).eq("id", editing.id)
+          ? await supabase.from("matches").update(fullPayload)
+              .eq("id", editing.id)
+              .eq("version", editing.version ?? 1)
+              .select("id")
           : await supabase.from("matches").insert({ id: crypto.randomUUID(), ...fullPayload });
         if (result.error) throw result.error;
+        if (editing && result.data?.length !== 1) {
+          throw new Error("This game changed since you opened it. Reload the page and try again.");
+        }
       } else {
         updateLocalData((data) => ({
           ...data,
@@ -1253,10 +1293,10 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
         eyebrow="GAME CENTER"
         title="Games & box scores"
         subtitle="Log final scores and capture the work behind every result."
-        action={<button className="button button-primary" onClick={openNewMatch}><span aria-hidden="true">＋</span> Record a game</button>}
+        action={isAdmin ? <button className="button button-primary" onClick={openNewMatch}><span aria-hidden="true">＋</span> Record a game</button> : undefined}
       />
 
-      {formOpen && (
+      {isAdmin && formOpen && (
         <section className="panel match-form-panel">
           <div className="match-form-heading">
             <PanelHeading title={editing ? "Edit game" : "Record a game"} subtitle="Enter the final score and player box-score lines." />
@@ -1353,16 +1393,16 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
           <div className="matches-grid">
             {matches.map((match) => (
               <article className="panel match-card" key={match.id}>
-                <div className="match-card-top"><span className="game-round">{match.week}</span><span className="game-date">{formatDate(match.match_date)}</span><div className="match-card-actions"><button className="icon-button" aria-label={`Edit ${match.week}`} onClick={() => openEditMatch(match)}>✎</button><button className="icon-button danger" aria-label={`Delete ${match.week}`} onClick={() => void deleteMatch(match)}>×</button></div></div>
+                <div className="match-card-top"><span className="game-round">{match.week}</span><span className="game-date">{formatDate(match.match_date)}</span>{isAdmin && <div className="match-card-actions"><button className="icon-button" aria-label={`Edit ${match.week}`} onClick={() => openEditMatch(match)}>✎</button><button className="icon-button danger" aria-label={`Delete ${match.week}`} onClick={() => void deleteMatch(match)}>×</button></div>}</div>
                 <GameScore match={match} teamById={teamById} />
                 <div className="match-card-bottom">
                   <span className="final-pill">FINAL</span>
                   <span>{match.box_scores.length === 0
                     ? "No player stats"
                     : `${match.box_scores.length} player ${match.box_scores.length === 1 ? "line" : "lines"}`}</span>
-                  <button className="text-button" onClick={() => openEditMatch(match)}>
+                  {isAdmin && <button className="text-button" onClick={() => openEditMatch(match)}>
                     {match.box_scores.length === 0 ? "Add player stats ↗" : "Edit player stats ↗"}
-                  </button>
+                  </button>}
                 </div>
               </article>
             ))}
@@ -1383,13 +1423,91 @@ function PrivacyPage() {
       />
       <section className="panel privacy-copy">
         <h2>Public information</h2>
-        <p>This site may show team names, jersey numbers, positions, scores and on-court statistics. A parent or guardian may request removal or hiding of a player’s photo or full name.</p>
+        <p>Player names and photos are public by default, along with team names, jersey numbers, positions, scores and on-court statistics. Administrators can hide individual names or photos. A parent or guardian may request a correction, hiding or removal at <a href="mailto:khalanesekantsi1@gmail.com">khalanesekantsi1@gmail.com</a>.</p>
         <h2>Player privacy controls</h2>
         <p>Administrators can hide a player’s full name or photo. Hidden names are shown with a jersey number instead.</p>
         <h2>Data correction and removal</h2>
         <p>For corrections or removal requests, contact the tournament administrator who operates this site. Include the team, jersey number and specific information to remove. Do not include unnecessary personal information in the request.</p>
         <h2>Storage and analytics</h2>
         <p>Local demo mode stores tournament data only in the current browser. Supabase mode stores data in the configured database. This app does not intentionally use advertising or cross-site analytics.</p>
+      </section>
+    </>
+  );
+}
+
+type AuditEntry = {
+  id: number;
+  table_name: string;
+  record_id: string;
+  operation: "INSERT" | "UPDATE" | "DELETE";
+  changed_by: string | null;
+  changed_at: string;
+  old_data: unknown;
+  new_data: unknown;
+};
+
+function AuditPage() {
+  const [entries, setEntries] = useState<AuditEntry[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    async function loadAuditEntries() {
+      if (!supabase) {
+        setError("Change history is available only when Supabase is configured.");
+        setLoading(false);
+        return;
+      }
+      const { data, error: queryError } = await supabase
+        .from("audit_log")
+        .select("id, table_name, record_id, operation, changed_by, changed_at, old_data, new_data")
+        .order("changed_at", { ascending: false })
+        .limit(100);
+      if (!active) return;
+      if (queryError) {
+        setError(getErrorMessage(queryError));
+      } else {
+        setEntries((data ?? []) as AuditEntry[]);
+      }
+      setLoading(false);
+    }
+    void loadAuditEntries();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <>
+      <PageIntro eyebrow="ADMINISTRATION" title="Change history" subtitle="Recent additions, edits and removals are recorded by the database." />
+      {error && <div className="error-banner" role="alert">{error}</div>}
+      <section className="panel audit-panel">
+        <div className="section-heading"><div><h2>Latest changes</h2><p>Showing up to 100 changes. Entries are read-only.</p></div></div>
+        {loading ? (
+          <div className="loading-state"><span className="spinner" /> Loading change history…</div>
+        ) : entries.length === 0 && !error ? (
+          <EmptyState title="No changes recorded" text="New changes will appear here after the database schema migration is applied." />
+        ) : (
+          <div className="audit-list">
+            {entries.map((entry) => (
+              <article className="audit-entry" key={entry.id}>
+                <div className="audit-entry-heading">
+                  <strong>{entry.operation} {entry.table_name}</strong>
+                  <time dateTime={entry.changed_at}>{new Date(entry.changed_at).toLocaleString()}</time>
+                </div>
+                <p>Record <code>{entry.record_id}</code> · Admin {entry.changed_by ?? "unknown"}</p>
+                <details>
+                  <summary>View old and new values</summary>
+                  <div className="audit-values">
+                    <div><strong>Before</strong><pre>{entry.old_data === null ? "—" : JSON.stringify(entry.old_data, null, 2)}</pre></div>
+                    <div><strong>After</strong><pre>{entry.new_data === null ? "—" : JSON.stringify(entry.new_data, null, 2)}</pre></div>
+                  </div>
+                </details>
+              </article>
+            ))}
+          </div>
+        )}
       </section>
     </>
   );

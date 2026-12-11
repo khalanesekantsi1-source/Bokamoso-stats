@@ -8,6 +8,7 @@ test.beforeEach(async ({ page }) => {
 
 test("navigation, local team management and privacy page work", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "BOKAMOSO HoopsAnalytics" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Change history" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Teams", exact: true }).click();
   await page.getByRole("textbox", { name: "Team name" }).fill("QA Falcons");
@@ -20,6 +21,10 @@ test("navigation, local team management and privacy page work", async ({ page })
   await page.getByRole("button", { name: "Overview", exact: true }).click();
   await page.getByRole("button", { name: "Privacy" }).click();
   await expect(page.getByRole("heading", { name: "Privacy and data requests" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "khalanesekantsi1@gmail.com" })).toHaveAttribute(
+    "href",
+    "mailto:khalanesekantsi1@gmail.com",
+  );
 });
 
 test("mobile layout has no horizontal page overflow", async ({ page }, testInfo) => {
@@ -29,6 +34,22 @@ test("mobile layout has no horizontal page overflow", async ({ page }, testInfo)
     pageWidth: document.documentElement.scrollWidth,
   }));
   expect(dimensions.pageWidth).toBeLessThanOrEqual(dimensions.viewport);
+});
+
+test("production local-demo build has no public edit controls", async ({ page }) => {
+  test.skip(process.env.PLAYWRIGHT_PREVIEW !== "true");
+
+  await page.getByRole("button", { name: "Teams", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Team name" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add team" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Players", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Player name" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Add player" })).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Games", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Record a game" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Change history" })).toHaveCount(0);
 });
 
 test("records a match between two outside opponents", async ({ page }) => {

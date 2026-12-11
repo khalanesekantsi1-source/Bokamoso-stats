@@ -8,7 +8,13 @@ const safeUrlSchema = z.string().trim().max(500).refine((value) => {
   } catch {
     return false;
   }
-}, "Use a valid http(s) image URL");
+}, "Use a valid HTTPS image URL");
+
+const calendarDateSchema = z.string().refine((value) => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}, "Enter a valid calendar date");
 
 export const teamSchema = z.object({
   name: z.string().trim().min(1, "Team name is required").max(60),
@@ -25,7 +31,7 @@ export const playerSchema = z.object({
 
 export const matchSchema = z.object({
   week: z.string().trim().min(1).max(40),
-  match_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  match_date: calendarDateSchema,
   team_a_id: z.string().nullable(),
   opponent_a_name: z.string().trim().max(80).nullable(),
   team_b_id: z.string().nullable(),
