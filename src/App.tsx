@@ -313,11 +313,7 @@ function App() {
     <div className="app-shell">
       <aside className="sidebar">
         <a className="brand" href="#" onClick={() => setPage("overview")}>
-          <span className="brand-mark">B</span>
-          <span className="brand-copy">
-            <strong>BOKAMOSO</strong>
-            <small>HOOPS ANALYTICS</small>
-          </span>
+          <img className="brand-logo" src="/bokamoso-logo.svg" alt="Bokamoso Basketball Development Program" />
         </a>
         <div className="sidebar-label">WORKSPACE</div>
         <nav className="navigation" aria-label="Main navigation">
@@ -343,6 +339,7 @@ function App() {
 
       <main className="main-area">
         <header className="topbar">
+          <img className="mobile-brand-logo" src="/favicon.svg" alt="" />
           <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>{pageTitle}</strong></div>
           <div className="topbar-right">
             <span className="connection-state">

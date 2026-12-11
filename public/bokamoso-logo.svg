@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 420" role="img" aria-labelledby="title">
+  <title id="title">Bokamoso Basketball Development Program</title>
+  <defs>
+    <clipPath id="ball">
+      <circle cx="180" cy="145" r="112"/>
+    </clipPath>
+    <linearGradient id="orange" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#ffbf24"/>
+      <stop offset="1" stop-color="#f26319"/>
+    </linearGradient>
+    <linearGradient id="red" x1="0" x2="1" y1="0" y2="1">
+      <stop stop-color="#ef263b"/>
+      <stop offset="1" stop-color="#a80f2a"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#ball)">
+    <circle cx="180" cy="145" r="112" fill="#f17420"/>
+    <path d="M75 26h120v98H75z" fill="url(#orange)"/>
+    <path d="M207 26h90v98h-90z" fill="#f99b17"/>
+    <path d="M20 70h93v99H20z" fill="#302982"/>
+    <path d="M111 128h115v124H111z" fill="#f47b20"/>
+    <path d="M218 126h129v126H218z" fill="url(#red)"/>
+    <path d="M20 174h88v111H20z" fill="#40317f"/>
+    <path d="M110 258h111v94H110z" fill="#e95222"/>
+    <path d="M224 257h123v95H224z" fill="#c91e31"/>
+    <path d="M69 30c23 53 53 85 100 111-36 25-63 55-88 91M193 32c-3 49-18 83-45 109 40 21 67 49 83 92M32 166c54-5 92-17 127-41m-91 166c21-50 47-84 91-116m83 121c-28-42-55-74-97-101m144-22c-53 2-92 13-131 38" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round"/>
+    <path d="M177 140c-17 5-30 20-30 36 13-10 26-9 37 2-4 13-15 24-28 31 22 5 41-8 43-25 16 4 25 0 34-13-20 1-28-6-35-20-4-8-11-12-21-11z" fill="#fff"/>
+    <circle cx="128" cy="166" r="4" fill="#fff"/>
+    <circle cx="117" cy="183" r="3" fill="#fff"/>
+    <circle cx="141" cy="201" r="3" fill="#fff"/>
+    <circle cx="236" cy="164" r="5" fill="#fff"/>
+    <circle cx="250" cy="177" r="3" fill="#fff"/>
+    <circle cx="229" cy="190" r="3" fill="#fff"/>
+    <circle cx="180" cy="145" r="112" fill="none" stroke="#e65d1e" stroke-width="5"/>
+  </g>
+  <text x="180" y="306" fill="#080808" font-family="Arial, Helvetica, sans-serif" font-size="35" font-weight="900" letter-spacing="-1.8" text-anchor="middle">BOKAMOSO</text>
+  <text x="180" y="342" fill="#080808" font-family="Arial, Helvetica, sans-serif" font-size="28" font-weight="900" letter-spacing="-1.2" text-anchor="middle">BASKETBALL</text>
+  <text x="180" y="374" fill="#27234d" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="500" letter-spacing="3.1" text-anchor="middle">DEVELOPMENT PROGRAM</text>
+</svg>

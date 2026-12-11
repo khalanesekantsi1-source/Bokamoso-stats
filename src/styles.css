@@ -327,3 +327,135 @@ input::placeholder { color: #607064; }
   .score-team { grid-template-columns: minmax(0, 1fr); }
   .score-team > span { grid-column: auto; }
 }
+
+:root {
+  color-scheme: light;
+  color: #171717;
+  background: #f7f7f7;
+  --page: #f7f7f7;
+  --sidebar: #fff;
+  --panel: #fff;
+  --panel-raised: #fff;
+  --line: #e6e6e6;
+  --muted: #6f6f73;
+  --text: #171717;
+  --lime: #ef751b;
+  --lime-dark: #fff1e5;
+  --danger: #c62828;
+}
+
+body { background: var(--page); color: var(--text); }
+button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible { outline-color: #ef751b; }
+.sidebar { border-color: #e8e8e8; box-shadow: 2px 0 12px #11111108; }
+.brand { justify-content: center; }
+.brand-logo { display: block; height: auto; max-width: 100%; width: 204px; }
+.mobile-brand-logo { display: none; }
+.nav-item { color: #55545a; }
+.nav-item:hover { background: #fff3e9; color: #171717; }
+.nav-item.active { background: #fff0e3; color: #c94f12; }
+.nav-count { background: #f0f0f0; color: #55545a; }
+.season-chip { background: #fff8f1; border-color: #f5dcc8; color: #55545a; }
+.sidebar-bottom p, .sidebar-label { color: #77777c; }
+.topbar { background: rgb(255 255 255 / 94%); border-color: #e8e8e8; }
+.breadcrumbs { color: #77777c; }
+.breadcrumbs b { color: #b6b6b9; }
+.breadcrumbs strong { color: #222; }
+.connection-state { color: #66666b; }
+.status-dot { background: #e3a124; }
+.status-dot.connected { background: #3d9b61; box-shadow: 0 0 9px #3d9b6140; }
+.user-avatar { background: #fff0e3; border-color: #f5dcc8; color: #c94f12; }
+.eyebrow, .text-button { color: #d65b12; }
+.text-button:hover { color: #a63e0b; }
+h1 { color: #151515; }
+.page-subtitle { color: #66666b; }
+.button-primary { background: #ed741d; color: #fff; }
+.button-primary:hover:not(:disabled) { background: #d85e10; }
+.button-outline { border-color: #d6d6d8; color: #303034; }
+.button-outline:hover:not(:disabled) { background: #f2f2f2; border-color: #b8b8ba; }
+.summary-card { background: #fff; border-color: #e6e6e6; box-shadow: 0 3px 14px #11111108; }
+.summary-icon.lime { background: #fff0e3; color: #d65b12; }
+.summary-icon.violet { background: #f0edff; color: #5545a8; }
+.summary-icon.orange { background: #fff0e3; color: #d65b12; }
+.summary-icon.blue { background: #eaf3ff; color: #376eaa; }
+.card-label { color: #66666b; }
+.summary-value { color: #171717; }
+.summary-caption { color: #77777c; }
+.panel { background: #fff; border-color: #e6e6e6; box-shadow: 0 3px 14px #11111108; }
+.panel-heading h2, .section-heading h2 { color: #1d1d1f; }
+.panel-heading p, .section-heading p { color: #707075; }
+th { border-color: #e8e8e8; color: #737379; }
+td { border-color: #ededed; color: #45454a; }
+.team-cell strong { color: #222; }
+.rank, .leader-rank { color: #89898e; }
+.positive { color: #388452; }
+.negative { color: #c13a32; }
+.team-avatar { background: #fff0e3; border-color: #f1d7c3; color: #c94f12; }
+.player-avatar { background: #f0edff; border-color: #ded8fb; color: #5545a8; }
+.leader-row { border-color: #ededed; }
+.leader-info strong { color: #27272b; }
+.leader-info small, .leader-score small { color: #74747a; }
+.leader-score strong { color: #d65b12; }
+.empty-mark { color: #a5a5aa; }
+.empty-state strong { color: #29292d; }
+.empty-state p { color: #74747a; }
+.game-card, .match-card .game-card { background: #fafafa; border-color: #e8e8e8; }
+.game-meta, .game-footer { color: #717177; }
+.game-team { color: #45454a; }
+.game-team b { color: #202024; }
+.game-team.winner b { color: #c94f12; }
+.game-divider { color: #89898e; }
+.game-footer { border-color: #e8e8e8; }
+.final-pill { background: #fff0e3; color: #c94f12; }
+.page-footer { color: #737379; }
+.page-footer b { color: #d65b12; }
+.setup-banner { background: #fff8ed; border-color: #f0d7b2; color: #4c3b1b; }
+.setup-icon { background: #f0d7b2; color: #70480e; }
+.setup-banner strong { color: #493410; }
+.setup-banner p { color: #695b42; }
+.error-banner { background: #fff2f0; border-color: #efc9c4; color: #7a3029; }
+.error-banner strong, .error-banner span { color: #8d3730; }
+.loading-state { color: #66666b; }
+.spinner { border-color: #e7e7e9; border-top-color: #ed741d; }
+.toast { background: #edf8ef; border-color: #c9e6d0; color: #285d38; }
+.auth-form input, .stack-form input, .stack-form select, .match-meta-form input,
+.score-team select, .score-team input, .filter-select, .box-inputs input {
+  background: #fff;
+  border-color: #d8d8da;
+  color: #222;
+}
+input::placeholder { color: #96969b; }
+.auth-error, .form-error { color: #a32d27; }
+.privacy-options { border-color: #ddd; }
+.privacy-options legend, .stack-form label, .match-meta-form label { color: #48484d; }
+.privacy-options input { accent-color: #ed741d; }
+.privacy-copy p { color: #55555a; }
+.fatal-state p { color: #66666b; }
+.team-card h3 { color: #222; }
+.team-card p, .team-order, .roster-player small { color: #707075; }
+.team-card p span, .roster-player small > span:not(.jersey-tag) { color: #a3a3a7; }
+.card-actions, .roster-list { border-color: #e8e8e8; }
+.icon-button { color: #66666b; }
+.icon-button:hover { background: #f4f4f4; border-color: #ddd; color: #222; }
+.icon-button.danger:hover { background: #fff0ef; border-color: #efcfcb; color: var(--danger); }
+.roster-row { border-color: #ededed; }
+.roster-player strong, .box-player strong { color: #252529; }
+.roster-stats strong { color: #303034; }
+.roster-stats small, .optional, .box-player small, .box-inputs label span, .stat-hint { color: #77777c; }
+.jersey-tag { color: #d65b12; }
+.match-form-panel { background: #fff; }
+.score-entry { background: #fafafa; border-color: #e6e6e6; }
+.score-team > span, .versus { color: #74747a; }
+.box-score-heading h3 { color: #252529; }
+.box-score-heading p { color: #737379; }
+.box-score-list, .box-score-row { border-color: #e8e8e8; }
+.inline-hint { background: #fff7ed; color: #755331; }
+.game-round { color: #343438; }
+.game-date { color: #707075; }
+.match-card-bottom { color: #707075; }
+
+@media (max-width: 820px) {
+  .nav-item.active { box-shadow: inset 0 -2px #ed741d; }
+  .mobile-brand-logo { display: block; height: 32px; margin-right: 10px; width: 32px; }
+  .topbar { justify-content: flex-start; }
+  .topbar-right { margin-left: auto; }
+}

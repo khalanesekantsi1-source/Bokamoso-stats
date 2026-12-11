@@ -1,4 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#c9f36a"/>
-  <text x="32" y="44" text-anchor="middle" font-family="Arial,sans-serif" font-size="38" font-weight="700" fill="#172010">B</text>
+  <defs>
+    <clipPath id="ball"><circle cx="32" cy="32" r="29"/></clipPath>
+  </defs>
+  <g clip-path="url(#ball)">
+    <path fill="#f5891e" d="M0 0h64v64H0z"/>
+    <path fill="#343080" d="M0 4h27v26H0zM0 35h24v30H0z"/>
+    <path fill="#e92939" d="M39 0h25v30H39zM37 34h27v30H37z"/>
+    <path fill="#f4a51e" d="M28 0h10v20H28z"/>
+    <path fill="#ed5d20" d="M24 45h14v19H24z"/>
+    <path d="M7 6c8 13 14 20 25 26-9 7-15 14-21 25m21-51c0 11-3 19-9 26 10 5 16 12 20 24M4 29c13 0 22-2 30-7M32 36c9-7 17-11 28-11" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="32" cy="32" r="29" fill="none" stroke="#db5b20" stroke-width="2"/>
+  </g>
 </svg>
