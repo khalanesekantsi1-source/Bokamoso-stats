@@ -10,6 +10,11 @@ CREATE TABLE IF NOT EXISTS public.program_settings (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS public.admin_users (
+    user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 INSERT INTO public.program_settings (id, brand_title)
 VALUES ('default', 'BOKAMOSO HoopsAnalytics')
 ON CONFLICT (id) DO NOTHING;
@@ -67,26 +72,59 @@ ALTER TABLE public.program_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.teams ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.players ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.matches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.admin_users ENABLE ROW LEVEL SECURITY;
 
-DROP POLICY IF EXISTS "Public full access to program_settings" ON public.program_settings;
-CREATE POLICY "Public full access to program_settings"
-    ON public.program_settings FOR ALL
-    USING (true) WITH CHECK (true);
+ALTER TABLE public.players
+    ADD COLUMN IF NOT EXISTS privacy_name_hidden BOOLEAN NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS privacy_photo_hidden BOOLEAN NOT NULL DEFAULT false;
 
-DROP POLICY IF EXISTS "Public full access to teams" ON public.teams;
-CREATE POLICY "Public full access to teams"
-    ON public.teams FOR ALL
-    USING (true) WITH CHECK (true);
+CREATE OR REPLACE FUNCTION public.is_admin()
+RETURNS BOOLEAN
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public
+AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM public.admin_users
+        WHERE user_id = auth.uid()
+    );
+$$;
 
-DROP POLICY IF EXISTS "Public full access to players" ON public.players;
-CREATE POLICY "Public full access to players"
-    ON public.players FOR ALL
-    USING (true) WITH CHECK (true);
+REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
 
-DROP POLICY IF EXISTS "Public full access to matches" ON public.matches;
-CREATE POLICY "Public full access to matches"
-    ON public.matches FOR ALL
-    USING (true) WITH CHECK (true);
+DROP POLICY IF EXISTS "Public read program settings" ON public.program_settings;
+CREATE POLICY "Public read program settings" ON public.program_settings
+    FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Admins manage program settings" ON public.program_settings;
+CREATE POLICY "Admins manage program settings" ON public.program_settings
+    FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Public read teams" ON public.teams;
+CREATE POLICY "Public read teams" ON public.teams
+    FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Admins manage teams" ON public.teams;
+CREATE POLICY "Admins manage teams" ON public.teams
+    FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Public read players" ON public.players;
+CREATE POLICY "Public read players" ON public.players
+    FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Admins manage players" ON public.players;
+CREATE POLICY "Admins manage players" ON public.players
+    FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Public read matches" ON public.matches;
+CREATE POLICY "Public read matches" ON public.matches
+    FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Admins manage matches" ON public.matches;
+CREATE POLICY "Admins manage matches" ON public.matches
+    FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Admin users are private" ON public.admin_users;
+CREATE POLICY "Admin users are private" ON public.admin_users
+    FOR SELECT USING (public.is_admin());
 
 -- Add tables to Realtime only if they are not already published.
 DO $$

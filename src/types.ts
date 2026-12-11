@@ -13,6 +13,8 @@ export type Player = {
   jersey: number;
   position: string;
   photo: string;
+  privacy_name_hidden?: boolean;
+  privacy_photo_hidden?: boolean;
   created_at: string;
 };
 
@@ -32,6 +34,12 @@ export type BoxScore = {
   player_id: string;
   player_name: string;
   team_id: string;
+  fg_made?: number;
+  fg_attempted?: number;
+  three_made?: number;
+  three_attempted?: number;
+  ft_made?: number;
+  ft_attempted?: number;
 } & Record<StatKey, number>;
 
 export type Match = {

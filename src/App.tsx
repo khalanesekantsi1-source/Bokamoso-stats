@@ -6,6 +6,8 @@ import {
   supabase,
 } from "./lib/supabase";
 import { readLocalData, updateLocalData } from "./lib/local-store";
+import { calculatePlayerTotals, calculateStandings } from "./lib/stats";
+import { matchSchema, playerSchema, teamSchema } from "./lib/forms";
 import {
   STAT_FIELDS,
   type BoxScore,
@@ -17,7 +19,7 @@ import {
   type Team,
 } from "./types";
 
-type Page = "overview" | "teams" | "players" | "matches";
+type Page = "overview" | "teams" | "players" | "matches" | "privacy";
 
 const pageItems: { id: Page; label: string; icon: string }[] = [
   { id: "overview", label: "Overview", icon: "◫" },
@@ -72,8 +74,33 @@ function normalizeBoxScores(value: unknown): BoxScore[] {
       blocks: Number(row.blocks) || 0,
       turnovers: Number(row.turnovers) || 0,
       fouls: Number(row.fouls) || 0,
+      fg_made: Number(row.fg_made) || 0,
+      fg_attempted: Number(row.fg_attempted) || 0,
+      three_made: Number(row.three_made) || 0,
+      three_attempted: Number(row.three_attempted) || 0,
+      ft_made: Number(row.ft_made) || 0,
+      ft_attempted: Number(row.ft_attempted) || 0,
     }];
   });
+}
+
+function displayPlayerName(player: Player | undefined, fallback: string): string {
+  if (!player) return fallback;
+  return player.privacy_name_hidden ? `Player #${player.jersey || "—"}` : player.name;
+}
+
+function PlayerPrivacyAvatar({ player, fallbackName, small = false }: {
+  player?: Player;
+  fallbackName: string;
+  small?: boolean;
+}) {
+  return (
+    <PlayerAvatar
+      name={displayPlayerName(player, fallbackName)}
+      photo={player?.privacy_photo_hidden ? undefined : player?.photo}
+      small={small}
+    />
+  );
 }
 
 function initials(name: string): string {
@@ -101,6 +128,65 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [notice, setNotice] = useState("");
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [authEmail, setAuthEmail] = useState("");
+  const [authPassword, setAuthPassword] = useState("");
+
+  const refreshAdminStatus = useCallback(async () => {
+    if (!supabase) {
+      setIsAdmin(true);
+      return;
+    }
+    const { data, error } = await supabase.rpc("is_admin");
+    if (error) {
+      setIsAdmin(false);
+      return;
+    }
+    setIsAdmin(data === true);
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) {
+      setIsAdmin(true);
+      return;
+    }
+    void refreshAdminStatus();
+    const { data } = supabase.auth.onAuthStateChange(() => {
+      void refreshAdminStatus();
+    });
+    return () => data.subscription.unsubscribe();
+  }, [refreshAdminStatus]);
+
+  async function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: authEmail.trim(),
+        password: authPassword,
+      });
+      if (error) throw error;
+      setAuthPassword("");
+      setNotice("Signed in.");
+      await refreshAdminStatus();
+    } catch (error) {
+      setAuthError("Sign-in failed. Check your email and password.");
+      void error;
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function signOut() {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    setIsAdmin(false);
+    setNotice("Signed out.");
+  }
 
   const refreshData = useCallback(async () => {
     setLoading(true);
@@ -160,60 +246,8 @@ function App() {
     [teams],
   );
 
-  const standings = useMemo(() => {
-    const rows = new Map<string, Standing>(
-      teams.map((team) => [
-        team.id,
-        { team, played: 0, wins: 0, losses: 0, pointsFor: 0, pointsAgainst: 0 },
-      ]),
-    );
-
-    for (const match of matches) {
-      const home = rows.get(match.team_a_id);
-      const away = rows.get(match.team_b_id);
-      if (!home || !away) continue;
-
-      home.played += 1;
-      away.played += 1;
-      home.pointsFor += match.score_a;
-      home.pointsAgainst += match.score_b;
-      away.pointsFor += match.score_b;
-      away.pointsAgainst += match.score_a;
-      if (match.score_a > match.score_b) {
-        home.wins += 1;
-        away.losses += 1;
-      } else if (match.score_b > match.score_a) {
-        away.wins += 1;
-        home.losses += 1;
-      }
-    }
-
-    return [...rows.values()].sort(
-      (a, b) =>
-        b.wins - a.wins ||
-        (b.pointsFor - b.pointsAgainst) - (a.pointsFor - a.pointsAgainst) ||
-        a.team.name.localeCompare(b.team.name),
-    );
-  }, [matches, teams]);
-
-  const playerLeaders = useMemo(() => {
-    const totals = new Map<string, PlayerTotals>();
-    for (const match of matches) {
-      for (const line of match.box_scores) {
-        const total = totals.get(line.player_id) ?? {
-          player_id: line.player_id,
-          player_name: line.player_name,
-          team_id: line.team_id,
-          games: 0,
-          ...emptyStats(),
-        };
-        total.games += 1;
-        for (const { key } of STAT_FIELDS) total[key] += line[key];
-        totals.set(line.player_id, total);
-      }
-    }
-    return [...totals.values()].sort((a, b) => b.points - a.points);
-  }, [matches]);
+  const standings = useMemo(() => calculateStandings(teams, matches), [matches, teams]);
+  const playerLeaders = useMemo(() => calculatePlayerTotals(matches), [matches]);
 
   const pageTitle = pageItems.find((item) => item.id === page)?.label ?? "Overview";
 
@@ -257,12 +291,29 @@ function App() {
               <span className={`status-dot ${isSupabaseConfigured ? "connected" : ""}`} />
               {isSupabaseConfigured ? "Supabase ready" : "Local demo"}
             </span>
+            {isSupabaseConfigured && (
+              isAdmin
+                ? <button className="text-button" onClick={() => void signOut()}>Sign out</button>
+                : null
+            )}
             <div className="user-avatar">BH</div>
           </div>
         </header>
 
         <div className="page-content">
           {!isSupabaseConfigured && <SetupBanner />}
+          {isSupabaseConfigured && !isAdmin && (
+            <SetupBanner
+              auth
+              email={authEmail}
+              password={authPassword}
+              busy={authBusy}
+              error={authError}
+              onEmailChange={setAuthEmail}
+              onPasswordChange={setAuthPassword}
+              onSubmit={signIn}
+            />
+          )}
           {notice && <div className="toast" role="status">{notice}</div>}
           {loadError && (
             <div className="error-banner" role="alert">
@@ -317,6 +368,7 @@ function App() {
                   onNotice={setNotice}
                 />
               )}
+              {page === "privacy" && <PrivacyPage />}
             </>
           )}
         </div>
@@ -325,17 +377,52 @@ function App() {
   );
 }
 
-function SetupBanner() {
+type SetupBannerProps = {
+  auth?: boolean;
+  email?: string;
+  password?: string;
+  busy?: boolean;
+  error?: string;
+  onEmailChange?: (value: string) => void;
+  onPasswordChange?: (value: string) => void;
+  onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
+};
+
+function SetupBanner(props: SetupBannerProps = {}) {
   return (
     <div className="setup-banner">
       <span className="setup-icon">!</span>
       <div>
-        <strong>Local demo mode</strong>
+        <strong>{props.auth ? "Administrator sign-in required" : "Local demo mode"}</strong>
         <p>
-          Teams, players, and games are saved only in this browser. To share data across devices,
-          add <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code> to the
-          deployment environment.
+          {props.auth
+            ? "Public visitors can view results. Sign in with an administrator account to edit records."
+            : "Teams, players, and games are saved only in this browser. To share data across devices, add the Supabase environment variables."}
         </p>
+        {props.auth && props.onSubmit && (
+          <form className="auth-form" onSubmit={props.onSubmit}>
+            <input
+              aria-label="Administrator email"
+              type="email"
+              required
+              value={props.email}
+              onChange={(event) => props.onEmailChange?.(event.target.value)}
+              placeholder="Email"
+            />
+            <input
+              aria-label="Administrator password"
+              type="password"
+              required
+              value={props.password}
+              onChange={(event) => props.onPasswordChange?.(event.target.value)}
+              placeholder="Password"
+            />
+            <button className="button button-primary button-small" type="submit" disabled={props.busy}>
+              {props.busy ? "Signing in…" : "Sign in"}
+            </button>
+            {props.error && <span className="auth-error" role="alert">{props.error}</span>}
+          </form>
+        )}
       </div>
     </div>
   );
@@ -420,8 +507,8 @@ function OverviewPage({
                 return (
                   <div className="leader-row" key={leader.player_id}>
                     <span className="leader-rank">{String(index + 1).padStart(2, "0")}</span>
-                    <PlayerAvatar name={leader.player_name} photo={player?.photo} />
-                    <div className="leader-info"><strong>{leader.player_name}</strong><small>{teamById.get(leader.team_id)?.name ?? "Former player"}</small></div>
+                    <PlayerPrivacyAvatar player={player} fallbackName={leader.player_name} />
+                    <div className="leader-info"><strong>{displayPlayerName(player, leader.player_name)}</strong><small>{teamById.get(leader.team_id)?.name ?? "Former player"}</small></div>
                     <div className="leader-score"><strong>{leader.points}</strong><small>PTS</small></div>
                   </div>
                 );
@@ -444,7 +531,11 @@ function OverviewPage({
         )}
       </section>
 
-      <footer className="page-footer"><span>{brandTitle}</span><span>Made for the love of the game <b>·</b> {matches.length} games logged</span></footer>
+      <footer className="page-footer">
+        <span>{brandTitle}</span>
+        <span>Made for the love of the game <b>·</b> {matches.length} games logged</span>
+        <button className="text-button" onClick={() => onNavigate("privacy")}>Privacy</button>
+      </footer>
     </>
   );
 }
@@ -556,7 +647,11 @@ function TeamsPage({ teams, players, matches, onRefresh, onNotice }: TeamPagePro
     setSaving(true);
     setError("");
     try {
-      const payload = { name: name.trim(), logo: logo.trim() };
+      if (supabase) {
+        const { data: allowed } = await supabase.rpc("is_admin");
+        if (allowed !== true) throw new Error("ADMIN_REQUIRED");
+      }
+      const payload = teamSchema.parse({ name, logo });
       if (supabase) {
         const result = editing
           ? await supabase.from("teams").update(payload).eq("id", editing.id)
@@ -583,7 +678,9 @@ function TeamsPage({ teams, players, matches, onRefresh, onNotice }: TeamPagePro
       onNotice(editing ? "Team updated." : "Team added.");
       await onRefresh();
     } catch (saveError) {
-      setError(getErrorMessage(saveError));
+      setError(saveError instanceof Error && saveError.message === "ADMIN_REQUIRED"
+        ? "You must sign in as an administrator to change tournament data."
+        : getErrorMessage(saveError));
     } finally {
       setSaving(false);
     }
@@ -596,6 +693,8 @@ function TeamsPage({ teams, players, matches, onRefresh, onNotice }: TeamPagePro
     if (!confirmed) return;
     try {
       if (supabase) {
+        const { data: allowed } = await supabase.rpc("is_admin");
+        if (allowed !== true) throw new Error("ADMIN_REQUIRED");
         const { error: deleteError } = await supabase.from("teams").delete().eq("id", team.id);
         if (deleteError) throw deleteError;
       } else {
@@ -609,7 +708,9 @@ function TeamsPage({ teams, players, matches, onRefresh, onNotice }: TeamPagePro
       onNotice("Team and its related records deleted.");
       await onRefresh();
     } catch (deleteError) {
-      onNotice(`Could not delete team: ${getErrorMessage(deleteError)}`);
+      onNotice(deleteError instanceof Error && deleteError.message === "ADMIN_REQUIRED"
+        ? "Sign in as an administrator to delete tournament data."
+        : `Could not delete team: ${getErrorMessage(deleteError)}`);
     }
   }
 
@@ -679,6 +780,8 @@ function PlayersPage({ teams, players, leaders, onRefresh, onNotice }: PlayersPa
   const [jersey, setJersey] = useState("0");
   const [position, setPosition] = useState("G");
   const [photo, setPhoto] = useState("");
+  const [privacyNameHidden, setPrivacyNameHidden] = useState(false);
+  const [privacyPhotoHidden, setPrivacyPhotoHidden] = useState(false);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -692,6 +795,8 @@ function PlayersPage({ teams, players, leaders, onRefresh, onNotice }: PlayersPa
     setJersey("0");
     setPosition("G");
     setPhoto("");
+    setPrivacyNameHidden(false);
+    setPrivacyPhotoHidden(false);
     setError("");
     if (teams[0]) setTeamId(teams[0].id);
   }
@@ -703,6 +808,8 @@ function PlayersPage({ teams, players, leaders, onRefresh, onNotice }: PlayersPa
     setJersey(String(player.jersey));
     setPosition(player.position);
     setPhoto(player.photo);
+    setPrivacyNameHidden(Boolean(player.privacy_name_hidden));
+    setPrivacyPhotoHidden(Boolean(player.privacy_photo_hidden));
     setError("");
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -712,26 +819,35 @@ function PlayersPage({ teams, players, leaders, onRefresh, onNotice }: PlayersPa
     setSaving(true);
     setError("");
     try {
-      const payload = {
+      if (supabase) {
+        const { data: allowed } = await supabase.rpc("is_admin");
+        if (allowed !== true) throw new Error("ADMIN_REQUIRED");
+      }
+      const payload = playerSchema.parse({
         team_id: teamId,
-        name: name.trim(),
+        name,
         jersey: Number(jersey),
-        position: position.trim() || "G",
-        photo: photo.trim(),
+        position: position as "G" | "F" | "C" | "G/F" | "F/C",
+        photo,
+      });
+      const privacyPayload = {
+        privacy_name_hidden: privacyNameHidden,
+        privacy_photo_hidden: privacyPhotoHidden,
       };
       if (supabase) {
         const result = editing
-          ? await supabase.from("players").update(payload).eq("id", editing.id)
-          : await supabase.from("players").insert({ id: crypto.randomUUID(), ...payload });
+          ? await supabase.from("players").update({ ...payload, ...privacyPayload }).eq("id", editing.id)
+          : await supabase.from("players").insert({ id: crypto.randomUUID(), ...payload, ...privacyPayload });
         if (result.error) throw result.error;
       } else {
         updateLocalData((data) => ({
           ...data,
           players: editing
-            ? data.players.map((player) => player.id === editing.id ? { ...player, ...payload } : player)
+            ? data.players.map((player) => player.id === editing.id ? { ...player, ...payload, ...privacyPayload } : player)
             : [...data.players, {
                 id: crypto.randomUUID(),
                 ...payload,
+                ...privacyPayload,
                 created_at: new Date().toISOString(),
               }],
         }));
@@ -750,6 +866,8 @@ function PlayersPage({ teams, players, leaders, onRefresh, onNotice }: PlayersPa
     if (!window.confirm(`Delete ${player.name} from the roster?`)) return;
     try {
       if (supabase) {
+        const { data: allowed } = await supabase.rpc("is_admin");
+        if (allowed !== true) throw new Error("ADMIN_REQUIRED");
         const { error: deleteError } = await supabase.from("players").delete().eq("id", player.id);
         if (deleteError) throw deleteError;
       } else {
@@ -787,6 +905,11 @@ function PlayersPage({ teams, players, leaders, onRefresh, onNotice }: PlayersPa
                 <label>Position<select value={position} onChange={(event) => setPosition(event.target.value)}><option>G</option><option>F</option><option>C</option><option>G/F</option><option>F/C</option></select></label>
               </div>
               <label>Photo image URL <span className="optional">OPTIONAL</span><input type="url" value={photo} onChange={(event) => setPhoto(event.target.value)} placeholder="https://…" /></label>
+              <fieldset className="privacy-options">
+                <legend>Privacy</legend>
+                <label><input type="checkbox" checked={privacyNameHidden} onChange={(event) => setPrivacyNameHidden(event.target.checked)} /> Hide full name (show jersey number)</label>
+                <label><input type="checkbox" checked={privacyPhotoHidden} onChange={(event) => setPrivacyPhotoHidden(event.target.checked)} /> Hide photo</label>
+              </fieldset>
               <FormNotice message={error} />
               <div className="form-actions">
                 {editing && <button className="button button-outline" type="button" onClick={resetForm}>Cancel</button>}
@@ -813,8 +936,8 @@ function PlayersPage({ teams, players, leaders, onRefresh, onNotice }: PlayersPa
                 const team = teams.find((item) => item.id === teamIdByPlayer.get(player.id));
                 return (
                   <article className="roster-row" key={player.id}>
-                    <PlayerAvatar name={player.name} photo={player.photo} />
-                    <div className="roster-player"><strong>{player.name}</strong><small><span className="jersey-tag">#{player.jersey}</span> {player.position} <span>·</span> {team?.name ?? "Unknown team"}</small></div>
+                    <PlayerPrivacyAvatar player={player} fallbackName={player.name} />
+                    <div className="roster-player"><strong>{displayPlayerName(player, player.name)}</strong><small><span className="jersey-tag">#{player.jersey}</span> {player.position} <span>·</span> {team?.name ?? "Unknown team"}</small></div>
                     <div className="roster-stats"><span><strong>{stats?.points ?? 0}</strong><small>PTS</small></span><span><strong>{stats?.rebounds ?? 0}</strong><small>REB</small></span><span><strong>{stats?.assists ?? 0}</strong><small>AST</small></span></div>
                     <div className="roster-actions"><button className="icon-button" aria-label={`Edit ${player.name}`} onClick={() => startEdit(player)}>✎</button><button className="icon-button danger" aria-label={`Delete ${player.name}`} onClick={() => void deletePlayer(player)}>×</button></div>
                   </article>
@@ -902,38 +1025,38 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
 
   async function saveMatch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (teamAId === teamBId) {
-      setError("Choose two different teams for the game.");
-      return;
-    }
     setSaving(true);
     setError("");
     try {
+      if (supabase) {
+        const { data: allowed } = await supabase.rpc("is_admin");
+        if (allowed !== true) throw new Error("ADMIN_REQUIRED");
+      }
       const boxScores = activePlayers
         .map((player) => boxEntries[player.id] ?? makeBoxScore(player))
         .filter((line) => STAT_FIELDS.some(({ key }) => line[key] > 0));
-      const payload = {
-        week: week.trim() || "Game",
+      const payload = matchSchema.parse({
+        week: week || "Game",
         match_date: date,
         team_a_id: teamAId,
         score_a: Number(scoreA),
         team_b_id: teamBId,
         score_b: Number(scoreB),
-        box_scores: boxScores,
-      };
+      });
+      const fullPayload = { ...payload, box_scores: boxScores };
       if (supabase) {
         const result = editing
-          ? await supabase.from("matches").update(payload).eq("id", editing.id)
-          : await supabase.from("matches").insert({ id: crypto.randomUUID(), ...payload });
+          ? await supabase.from("matches").update(fullPayload).eq("id", editing.id)
+          : await supabase.from("matches").insert({ id: crypto.randomUUID(), ...fullPayload });
         if (result.error) throw result.error;
       } else {
         updateLocalData((data) => ({
           ...data,
           matches: editing
-            ? data.matches.map((match) => match.id === editing.id ? { ...match, ...payload } : match)
+            ? data.matches.map((match) => match.id === editing.id ? { ...match, ...fullPayload } : match)
             : [...data.matches, {
                 id: crypto.randomUUID(),
-                ...payload,
+                ...fullPayload,
                 created_at: new Date().toISOString(),
               }],
         }));
@@ -952,6 +1075,8 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
     if (!window.confirm(`Delete ${match.week} and its box score?`)) return;
     try {
       if (supabase) {
+        const { data: allowed } = await supabase.rpc("is_admin");
+        if (allowed !== true) throw new Error("ADMIN_REQUIRED");
         const { error: deleteError } = await supabase.from("matches").delete().eq("id", match.id);
         if (deleteError) throw deleteError;
       } else {
@@ -1038,6 +1163,28 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
             ))}
           </div>
         )}
+      </section>
+    </>
+  );
+}
+
+function PrivacyPage() {
+  return (
+    <>
+      <PageIntro
+        eyebrow="PRIVACY"
+        title="Privacy and data requests"
+        subtitle="We minimize public information and support respectful, fair coverage of young players."
+      />
+      <section className="panel privacy-copy">
+        <h2>Public information</h2>
+        <p>This site may show team names, jersey numbers, positions, scores and on-court statistics. A parent or guardian may request removal or hiding of a player’s photo or full name.</p>
+        <h2>Player privacy controls</h2>
+        <p>Administrators can hide a player’s full name or photo. Hidden names are shown with a jersey number instead.</p>
+        <h2>Data correction and removal</h2>
+        <p>For corrections or removal requests, contact the tournament administrator who operates this site. Include the team, jersey number and specific information to remove. Do not include unnecessary personal information in the request.</p>
+        <h2>Storage and analytics</h2>
+        <p>Local demo mode stores tournament data only in the current browser. Supabase mode stores data in the configured database. This app does not intentionally use advertising or cross-site analytics.</p>
       </section>
     </>
   );

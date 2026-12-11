@@ -1,5 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap");
-
 :root {
   font-family: "DM Sans", sans-serif;
   color: #e9eee8;
@@ -159,6 +157,19 @@ td:first-child, th:first-child { padding-left: 0; }
 .spinner { animation: spin .8s linear infinite; border: 2px solid #344137; border-radius: 50%; border-top-color: var(--lime); height: 17px; width: 17px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .toast { background: #263522; border: 1px solid #42563a; border-radius: 7px; color: #dbf1c0; font-size: 11px; margin-bottom: 15px; padding: 11px 14px; }
+.auth-form { display: grid; gap: 8px; grid-template-columns: minmax(120px, 180px) minmax(120px, 180px) auto; margin-top: 10px; }
+.auth-form input { background: #111a13; border: 1px solid #344136; border-radius: 6px; color: #e1e9e0; font-size: 11px; min-height: 36px; padding: 0 10px; }
+.auth-error { color: #ffb9aa; font-size: 10px; grid-column: 1 / -1; }
+.privacy-options { border: 1px solid #344136; border-radius: 7px; display: grid; gap: 7px; padding: 9px 11px; }
+.privacy-options legend { color: #aab6ab; font-size: 9px; padding: 0 5px; }
+.privacy-options label { display: flex; gap: 7px; }
+.privacy-options input { accent-color: var(--lime); }
+.privacy-copy { padding: 20px; }
+.privacy-copy h2 { font: 600 14px var(--font-display); margin: 16px 0 7px; }
+.privacy-copy h2:first-child { margin-top: 0; }
+.privacy-copy p { color: #9aa79b; font-size: 12px; line-height: 1.7; }
+.fatal-state { align-items: center; display: flex; flex-direction: column; justify-content: center; min-height: 100vh; padding: 24px; text-align: center; }
+.fatal-state p { color: #9aa79b; }
 
 .page-intro { margin-bottom: 24px; }
 .management-layout { align-items: start; display: grid; gap: 17px; grid-template-columns: minmax(235px, .72fr) minmax(0, 1.7fr); }
@@ -300,6 +311,7 @@ input::placeholder { color: #607064; }
   .box-inputs input { height: 32px; }
   .page-footer { align-items: flex-start; flex-direction: column; gap: 5px; }
   .setup-banner { padding: 12px; }
+  .auth-form { grid-template-columns: 1fr; }
   .topbar-right { gap: 11px; }
 }
 

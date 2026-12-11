@@ -29,6 +29,6 @@ key to frontend code or Vercel variables used by this client app.
 
 ## Database access note
 
-The schema's current RLS policies grant unauthenticated public users full read/write access.
-That is convenient for a quick tournament, but anyone with the app can change its data. Add
-Supabase Auth and restrict the policies before using private or production data.
+The Supabase schema grants public users read-only access and uses an `admin_users` table plus
+the `is_admin()` RLS helper for writes. Add an administrator's UUID to `public.admin_users`
+after they create a Supabase Auth account. Public visitors do not receive write access.

@@ -1,0 +1,60 @@
+import { describe, expect, it } from "vitest";
+import { average, calculatePlayerTotals, calculateStandings, safePercent } from "./stats";
+import type { Match, Team } from "../types";
+
+const teams: Team[] = [
+  { id: "a", name: "Alpha", logo: "", sort_order: 1, created_at: "" },
+  { id: "b", name: "Beta", logo: "", sort_order: 2, created_at: "" },
+];
+
+describe("safePercent", () => {
+  it("returns 0 for no attempts and clamps no impossible result", () => {
+    expect(safePercent(0, 0)).toBe(0);
+    expect(safePercent(3, 4)).toBe(75);
+  });
+});
+
+describe("average", () => {
+  it("handles division by zero and normal averages", () => {
+    expect(average(20, 0)).toBe(0);
+    expect(average(21, 3)).toBe(7);
+  });
+});
+
+describe("calculateStandings", () => {
+  it("calculates wins, losses and point differential", () => {
+    const matches: Match[] = [{
+      id: "m1", week: "1", match_date: "2026-01-01",
+      team_a_id: "a", score_a: 75, team_b_id: "b", score_b: 60, box_scores: [],
+      created_at: "",
+    }];
+    const standings = calculateStandings(teams, matches);
+    expect(standings[0]).toMatchObject({ team: teams[0], played: 1, wins: 1, losses: 0, pointsFor: 75, pointsAgainst: 60 });
+    expect(standings[1]).toMatchObject({ played: 1, wins: 0, losses: 1, pointsFor: 60, pointsAgainst: 75 });
+  });
+
+  it("handles ties without a winner", () => {
+    const matches: Match[] = [{
+      id: "m1", week: "1", match_date: "2026-01-01",
+      team_a_id: "a", score_a: 70, team_b_id: "b", score_b: 70, box_scores: [],
+      created_at: "",
+    }];
+    const standings = calculateStandings(teams, matches);
+    expect(standings.map((row) => [row.wins, row.losses])).toEqual([[0, 0], [0, 0]]);
+  });
+});
+
+describe("calculatePlayerTotals", () => {
+  it("totals and ranks player stats", () => {
+    const matches: Match[] = [{
+      id: "m1", week: "1", match_date: "2026-01-01",
+      team_a_id: "a", score_a: 75, team_b_id: "b", score_b: 60,
+      box_scores: [{
+        player_id: "p1", player_name: "A Player", team_id: "a",
+        points: 20, rebounds: 5, assists: 4, steals: 2, blocks: 1, turnovers: 3, fouls: 2,
+      }],
+      created_at: "",
+    }];
+    expect(calculatePlayerTotals(matches)[0]).toMatchObject({ player_id: "p1", games: 1, points: 20, assists: 4 });
+  });
+});

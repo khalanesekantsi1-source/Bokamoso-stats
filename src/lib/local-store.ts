@@ -30,8 +30,12 @@ function isLocalTournamentData(value: unknown): value is LocalTournamentData {
 export function readLocalData(): LocalTournamentData {
   const saved = window.localStorage.getItem(storageKey);
   if (!saved) return { ...emptyData };
-
-  const parsed: unknown = JSON.parse(saved);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(saved);
+  } catch {
+    throw new Error("Saved tournament data could not be read. Clear this site's saved data and try again.");
+  }
   if (!isLocalTournamentData(parsed)) {
     throw new Error("Saved local tournament data is invalid. Clear this site's saved data to continue.");
   }
