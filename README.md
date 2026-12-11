@@ -12,15 +12,40 @@ other international opponents without adding those opponents to the tournament r
 3. Optionally copy `.env.example` to `.env.local` and set your Supabase project URL and anon/publishable key. Without these values, the app runs in local demo mode and saves data in the current browser.
 4. Start the development server with `npm run dev`.
 
-Supabase mode expects the tables in [`supabase/schema.sql`](./supabase/schema.sql). If you have
-already run an older version of the schema, rerun the updated SQL to add external-opponent
-support and preserve historical game records when a team is deleted. Local demo data does not
-sync across browsers or devices.
+Local demo editing is enabled only on the development server. Production builds without
+Supabase are read-only. Demo data stays in the current browser and does not sync to other
+devices.
+
+## Set up Supabase and the administrator
+
+1. Create a Supabase project. In **SQL Editor**, review and run [`supabase/schema.sql`](./supabase/schema.sql). This also creates privacy-filtered public views and restricts raw player/match reads and all writes. Re-run it when upgrading an existing deployment.
+2. In **Authentication → Users**, create your administrator account and verify its email. Public visitors can sign in only if they already have an account; the app has no public sign-up form.
+3. Copy that user's UUID and, in SQL Editor, run:
+
+   ```sql
+   INSERT INTO public.admin_users (user_id)
+   VALUES ('YOUR_AUTH_USER_UUID');
+   ```
+
+4. In Vercel, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` under **Project → Settings → Environment Variables** for Production (and Preview only if needed). Get them from Supabase **Project Settings → API**.
+5. Redeploy. Open the site and sign in with the administrator account. Confirm visitors see no add/edit/delete controls and cannot mutate raw tables through the Supabase API.
+
+Configure login rate limits and JWT/session lifetime under Supabase **Authentication** settings before launch. The app uses Supabase Auth sessions and its server-side rate limiting; project-level values are not stored in this repository. Set a strong unique password, enable email verification, and remove administrator UUIDs from `admin_users` when access should end.
 
 Player box-score fields accept non-negative whole numbers or `NA` when a stat was not
 recorded. Unavailable stats are excluded from totals and MVP impact calculations rather than
 counted as zero. The dashboard shows scoring leaders separately from the all-around MVP and
 selects the All-Bokamoso First Team from the top five recorded MVP impact scores.
+
+## Add real data safely
+
+- Confirm player and team details against the official score sheet before saving.
+- Names and photos are public by default, as configured for this program. Use a player's privacy controls to hide them when requested; hidden values are filtered by the database views as well as the UI.
+- Enter `NA` for unavailable box-score values; use `0` only when the statistic was recorded and the player had none.
+- Review every game score and player line before saving, and keep a separate source score sheet. This app has no built-in export or backup.
+- Admins can open **Change history** to review the last 100 database changes, including the actor, timestamp, and before/after values. Concurrent edits are rejected instead of silently overwriting one another. There is no one-click undo; restore data carefully using the recorded values.
+- For privacy, correction, and removal requests, families can contact [khalanesekantsi1@gmail.com](mailto:khalanesekantsi1@gmail.com).
+- Do not put a Supabase `service_role` key in this frontend, Vercel `VITE_` variables, or this repository. The frontend uses only the public anon/publishable key; RLS must remain enabled.
 
 ## Deploy to Vercel
 
@@ -35,8 +60,21 @@ selects the All-Bokamoso First Team from the top five recorded MVP impact scores
 The frontend must only use the anon/publishable key. Never add a Supabase `service_role`
 key to frontend code or Vercel variables used by this client app.
 
-## Database access note
+## Pre-launch checklist
 
-The Supabase schema grants public users read-only access and uses an `admin_users` table plus
-the `is_admin()` RLS helper for writes. Add an administrator's UUID to `public.admin_users`
-after they create a Supabase Auth account. Public visitors do not receive write access.
+- [ ] Run the latest `supabase/schema.sql` in the intended Supabase project.
+- [ ] Create the admin Auth user, verify its email, and add only its UUID to `public.admin_users`.
+- [ ] Set the two public Supabase environment variables in Vercel and redeploy; never set a service-role key.
+- [ ] Test public privacy masking and verify unauthenticated direct writes to `teams`, `players`, and `matches` are denied.
+- [ ] Set/verify Supabase login rate limits and session/JWT expiry, and confirm logout invalidates the session as expected.
+- [ ] Confirm legal consent, correction/removal contact details, and retention rules for real players, especially minors.
+- [ ] Configure Supabase backups and document a restore procedure before entering production data.
+- [ ] Run `npm run lint`, `npm test`, `npm run build`, `npm run test:e2e`, and `npm audit`.
+- [ ] Check the Vercel deployment status and manually smoke-test public and admin views on desktop and mobile.
+
+## Maintenance and recovery
+
+Git pushes to `main` trigger Vercel deployments. Use Vercel's deployment history to promote a
+known-good prior deployment if a release is bad; roll back database changes separately using a
+reviewed SQL migration and a verified backup. Configure Supabase backups/PITR in its dashboard:
+this repository does not create database backups or provide a restore command.
