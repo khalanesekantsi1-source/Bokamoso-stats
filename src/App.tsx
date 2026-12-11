@@ -1232,7 +1232,15 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
               <article className="panel match-card" key={match.id}>
                 <div className="match-card-top"><span className="game-round">{match.week}</span><span className="game-date">{formatDate(match.match_date)}</span><div className="match-card-actions"><button className="icon-button" aria-label={`Edit ${match.week}`} onClick={() => openEditMatch(match)}>✎</button><button className="icon-button danger" aria-label={`Delete ${match.week}`} onClick={() => void deleteMatch(match)}>×</button></div></div>
                 <GameScore match={match} teamById={teamById} />
-                <div className="match-card-bottom"><span className="final-pill">FINAL</span><span>{match.box_scores.length} player {match.box_scores.length === 1 ? "line" : "lines"}</span><button className="text-button" onClick={() => openEditMatch(match)}>Edit box score ↗</button></div>
+                <div className="match-card-bottom">
+                  <span className="final-pill">FINAL</span>
+                  <span>{match.box_scores.length === 0
+                    ? "No player stats"
+                    : `${match.box_scores.length} player ${match.box_scores.length === 1 ? "line" : "lines"}`}</span>
+                  <button className="text-button" onClick={() => openEditMatch(match)}>
+                    {match.box_scores.length === 0 ? "Add player stats ↗" : "Edit player stats ↗"}
+                  </button>
+                </div>
               </article>
             ))}
           </div>
