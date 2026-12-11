@@ -397,7 +397,7 @@ function SetupBanner(props: SetupBannerProps = {}) {
         <p>
           {props.auth
             ? "Public visitors can view results. Sign in with an administrator account to edit records."
-            : "Teams, players, and games are saved only in this browser. To share data across devices, add the Supabase environment variables."}
+            : "Teams, players, games, and individual player stats are saved in this browser. To share them across devices, add the Supabase environment variables."}
         </p>
         {props.auth && props.onSubmit && (
           <form className="auth-form" onSubmit={props.onSubmit}>

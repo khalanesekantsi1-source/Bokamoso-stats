@@ -42,3 +42,27 @@ test("records a match between two outside opponents", async ({ page }) => {
   await expect(page.getByText("International Select")).toBeVisible();
   await expect(page.getByText("Bokamoso U18")).toBeVisible();
 });
+
+test("saves individual player stats in local demo mode", async ({ page }) => {
+  await page.getByRole("button", { name: "Teams", exact: true }).click();
+  await page.getByRole("textbox", { name: "Team name" }).fill("QA Falcons");
+  await page.getByRole("button", { name: "Add team" }).click();
+
+  await page.getByRole("button", { name: "Players", exact: true }).click();
+  await page.getByRole("textbox", { name: "Player name" }).fill("Jordan Lee");
+  await page.getByRole("button", { name: "Add player" }).click();
+
+  await page.getByRole("button", { name: "Games", exact: true }).click();
+  await page.getByRole("button", { name: "Record a game" }).click();
+  await page.getByRole("textbox", { name: "Away opponent name" }).fill("Rival team");
+  await page.getByRole("spinbutton", { name: "Jordan Lee PTS" }).fill("18");
+  await page.getByRole("spinbutton", { name: "Jordan Lee REB" }).fill("7");
+  await page.getByRole("button", { name: "Record game", exact: true }).click();
+  await expect(page.getByText("1 player line", { exact: true })).toBeVisible();
+
+  await page.reload();
+  await page.getByRole("button", { name: /^Games/ }).click();
+  await page.getByRole("button", { name: "Edit box score" }).click();
+  await expect(page.getByRole("spinbutton", { name: "Jordan Lee PTS" })).toHaveValue("18");
+  await expect(page.getByRole("spinbutton", { name: "Jordan Lee REB" })).toHaveValue("7");
+});
