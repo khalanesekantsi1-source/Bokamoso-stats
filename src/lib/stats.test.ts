@@ -42,6 +42,21 @@ describe("calculateStandings", () => {
     const standings = calculateStandings(teams, matches);
     expect(standings.map((row) => [row.wins, row.losses])).toEqual([[0, 0], [0, 0]]);
   });
+
+  it("counts a tournament team's result against an external opponent", () => {
+    const matches: Match[] = [{
+      id: "m1", week: "International friendly", match_date: "2026-01-01",
+      team_a_id: "a", opponent_a_name: "Alpha",
+      score_a: 82, team_b_id: null, opponent_b_name: "South Africa U18",
+      score_b: 74, box_scores: [], created_at: "",
+    }];
+    expect(calculateStandings(teams, matches)[0]).toMatchObject({
+      team: teams[0], played: 1, wins: 1, losses: 0, pointsFor: 82, pointsAgainst: 74,
+    });
+    expect(calculateStandings(teams, matches)[1]).toMatchObject({
+      team: teams[1], played: 0, wins: 0, losses: 0,
+    });
+  });
 });
 
 describe("calculatePlayerTotals", () => {

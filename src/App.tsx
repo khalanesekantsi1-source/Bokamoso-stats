@@ -584,21 +584,23 @@ function PlayerAvatar({ name, photo, small = false }: { name: string; photo?: st
 }
 
 function GameScore({ match, teamById }: { match: Match; teamById: Map<string, Team> }) {
-  const teamA = teamById.get(match.team_a_id);
-  const teamB = teamById.get(match.team_b_id);
+  const teamA = match.team_a_id ? teamById.get(match.team_a_id) : undefined;
+  const teamB = match.team_b_id ? teamById.get(match.team_b_id) : undefined;
+  const teamAName = teamA?.name ?? match.opponent_a_name ?? "Home team";
+  const teamBName = teamB?.name ?? match.opponent_b_name ?? "Away team";
   return (
     <div className="game-card">
       <div className="game-meta"><span>{match.week}</span><span>{formatDate(match.match_date)}</span></div>
       <div className="game-sides">
         <div className={`game-team ${match.score_a > match.score_b ? "winner" : ""}`}>
           {teamA && <TeamAvatar team={teamA} small />}
-          <strong>{teamA?.name ?? "Team A"}</strong>
+          <strong>{teamAName}</strong>
           <b>{match.score_a}</b>
         </div>
         <div className="game-divider">—</div>
         <div className={`game-team ${match.score_b > match.score_a ? "winner" : ""}`}>
           {teamB && <TeamAvatar team={teamB} small />}
-          <strong>{teamB?.name ?? "Team B"}</strong>
+          <strong>{teamBName}</strong>
           <b>{match.score_b}</b>
         </div>
       </div>
@@ -702,7 +704,13 @@ function TeamsPage({ teams, players, matches, onRefresh, onNotice }: TeamPagePro
           ...data,
           teams: data.teams.filter((item) => item.id !== team.id),
           players: data.players.filter((player) => player.team_id !== team.id),
-          matches: data.matches.filter((match) => match.team_a_id !== team.id && match.team_b_id !== team.id),
+          matches: data.matches.map((match) => ({
+            ...match,
+            team_a_id: match.team_a_id === team.id ? null : match.team_a_id,
+            opponent_a_name: match.team_a_id === team.id ? team.name : match.opponent_a_name,
+            team_b_id: match.team_b_id === team.id ? null : match.team_b_id,
+            opponent_b_name: match.team_b_id === team.id ? team.name : match.opponent_b_name,
+          })),
         }));
       }
       onNotice("Team and its related records deleted.");
@@ -967,18 +975,20 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [teamAId, setTeamAId] = useState("");
   const [teamBId, setTeamBId] = useState("");
+  const [sideAType, setSideAType] = useState<"team" | "opponent">("opponent");
+  const [sideBType, setSideBType] = useState<"team" | "opponent">("opponent");
+  const [opponentAName, setOpponentAName] = useState("");
+  const [opponentBName, setOpponentBName] = useState("");
   const [scoreA, setScoreA] = useState("0");
   const [scoreB, setScoreB] = useState("0");
   const [boxEntries, setBoxEntries] = useState<Record<string, BoxScore>>({});
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    if (!teamAId && teams[0]) setTeamAId(teams[0].id);
-    if (!teamBId && teams[1]) setTeamBId(teams[1].id);
-  }, [teamAId, teamBId, teams]);
-
-  const activePlayers = players.filter((player) => player.team_id === teamAId || player.team_id === teamBId);
+  const activePlayers = players.filter((player) =>
+    (sideAType === "team" && player.team_id === teamAId) ||
+    (sideBType === "team" && player.team_id === teamBId)
+  );
 
   function resetForm() {
     setEditing(null);
@@ -986,6 +996,12 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
     setDate(new Date().toISOString().slice(0, 10));
     setScoreA("0");
     setScoreB("0");
+    setSideAType(teams[0] ? "team" : "opponent");
+    setSideBType(teams[1] ? "team" : "opponent");
+    setTeamAId(teams[0]?.id ?? "");
+    setTeamBId(teams[1]?.id ?? "");
+    setOpponentAName("");
+    setOpponentBName("");
     setBoxEntries({});
     setError("");
     setFormOpen(false);
@@ -997,6 +1013,12 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
     setDate(new Date().toISOString().slice(0, 10));
     setScoreA("0");
     setScoreB("0");
+    setSideAType(teams[0] ? "team" : "opponent");
+    setSideBType(teams[1] ? "team" : "opponent");
+    setTeamAId(teams[0]?.id ?? "");
+    setTeamBId(teams[1]?.id ?? "");
+    setOpponentAName("");
+    setOpponentBName("");
     setBoxEntries({});
     setError("");
     setFormOpen(true);
@@ -1006,8 +1028,12 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
     setEditing(match);
     setWeek(match.week);
     setDate(match.match_date.slice(0, 10));
-    setTeamAId(match.team_a_id);
-    setTeamBId(match.team_b_id);
+    setSideAType(match.team_a_id ? "team" : "opponent");
+    setSideBType(match.team_b_id ? "team" : "opponent");
+    setTeamAId(match.team_a_id ?? "");
+    setTeamBId(match.team_b_id ?? "");
+    setOpponentAName(match.opponent_a_name ?? "");
+    setOpponentBName(match.opponent_b_name ?? "");
     setScoreA(String(match.score_a));
     setScoreB(String(match.score_b));
     setBoxEntries(Object.fromEntries(match.box_scores.map((line) => [line.player_id, line])));
@@ -1038,9 +1064,15 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
       const payload = matchSchema.parse({
         week: week || "Game",
         match_date: date,
-        team_a_id: teamAId,
+        team_a_id: sideAType === "team" ? teamAId : null,
+        opponent_a_name: sideAType === "team"
+          ? teams.find((team) => team.id === teamAId)?.name ?? null
+          : opponentAName.trim() || null,
         score_a: Number(scoreA),
-        team_b_id: teamBId,
+        team_b_id: sideBType === "team" ? teamBId : null,
+        opponent_b_name: sideBType === "team"
+          ? teams.find((team) => team.id === teamBId)?.name ?? null
+          : opponentBName.trim() || null,
         score_b: Number(scoreB),
       });
       const fullPayload = { ...payload, box_scores: boxScores };
@@ -1098,7 +1130,7 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
         eyebrow="GAME CENTER"
         title="Games & box scores"
         subtitle="Log final scores and capture the work behind every result."
-        action={<button className="button button-primary" onClick={openNewMatch} disabled={teams.length < 2}><span aria-hidden="true">＋</span> Record a game</button>}
+        action={<button className="button button-primary" onClick={openNewMatch}><span aria-hidden="true">＋</span> Record a game</button>}
       />
 
       {formOpen && (
@@ -1107,18 +1139,61 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
             <PanelHeading title={editing ? "Edit game" : "Record a game"} subtitle="Enter the final score and player box-score lines." />
             <button className="icon-button" aria-label="Close form" onClick={resetForm}>×</button>
           </div>
-          {teams.length < 2 ? (
-            <EmptyState title="Add another team" text="A game needs two teams. Create at least two teams before recording scores." />
-          ) : (
             <form onSubmit={(event) => void saveMatch(event)}>
               <div className="match-meta-form">
                 <label>Game / round<input required maxLength={40} value={week} onChange={(event) => setWeek(event.target.value)} placeholder="Game 1" /></label>
                 <label>Date<input required type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label>
               </div>
               <div className="score-entry">
-                <label className="score-team"><span>HOME TEAM</span><select value={teamAId} onChange={(event) => setTeamAId(event.target.value)}>{teams.map((team) => <option value={team.id} key={team.id}>{team.name}</option>)}</select><input aria-label="Home score" type="number" min="0" required value={scoreA} onChange={(event) => setScoreA(event.target.value)} /></label>
+                <div className="score-team">
+                  <span>HOME TEAM</span>
+                  <select
+                    aria-label="Home opponent type"
+                    value={sideAType}
+                    onChange={(event) => {
+                      const type = event.target.value as "team" | "opponent";
+                      setSideAType(type);
+                      setTeamAId(type === "team" ? teams[0]?.id ?? "" : "");
+                      setOpponentAName("");
+                    }}
+                  >
+                    {teams.length > 0 && <option value="team">Tournament team</option>}
+                    <option value="opponent">Other opponent</option>
+                  </select>
+                  {sideAType === "team" ? (
+                    <select aria-label="Home team" value={teamAId} onChange={(event) => setTeamAId(event.target.value)}>
+                      {teams.map((team) => <option value={team.id} key={team.id}>{team.name}</option>)}
+                    </select>
+                  ) : (
+                    <input aria-label="Home opponent name" required maxLength={80} value={opponentAName} onChange={(event) => setOpponentAName(event.target.value)} placeholder="e.g. South Africa U18" />
+                  )}
+                  <input aria-label="Home score" type="number" min="0" max="500" required value={scoreA} onChange={(event) => setScoreA(event.target.value)} />
+                </div>
                 <span className="versus">VS</span>
-                <label className="score-team"><span>AWAY TEAM</span><select value={teamBId} onChange={(event) => setTeamBId(event.target.value)}>{teams.filter((team) => team.id !== teamAId).map((team) => <option value={team.id} key={team.id}>{team.name}</option>)}</select><input aria-label="Away score" type="number" min="0" required value={scoreB} onChange={(event) => setScoreB(event.target.value)} /></label>
+                <div className="score-team">
+                  <span>AWAY TEAM</span>
+                  <select
+                    aria-label="Away opponent type"
+                    value={sideBType}
+                    onChange={(event) => {
+                      const type = event.target.value as "team" | "opponent";
+                      setSideBType(type);
+                      setTeamBId(type === "team" ? teams.find((team) => team.id !== teamAId)?.id ?? teams[0]?.id ?? "" : "");
+                      setOpponentBName("");
+                    }}
+                  >
+                    {teams.length > 0 && <option value="team">Tournament team</option>}
+                    <option value="opponent">Other opponent</option>
+                  </select>
+                  {sideBType === "team" ? (
+                    <select aria-label="Away team" value={teamBId} onChange={(event) => setTeamBId(event.target.value)}>
+                      {teams.map((team) => <option value={team.id} key={team.id}>{team.name}</option>)}
+                    </select>
+                  ) : (
+                    <input aria-label="Away opponent name" required maxLength={80} value={opponentBName} onChange={(event) => setOpponentBName(event.target.value)} placeholder="e.g. International select" />
+                  )}
+                  <input aria-label="Away score" type="number" min="0" max="500" required value={scoreB} onChange={(event) => setScoreB(event.target.value)} />
+                </div>
               </div>
 
               <div className="box-score-heading"><div><h3>Player box scores</h3><p>Enter stats for players who appeared. Blank lines are excluded.</p></div><span className="stat-hint">PTS · REB · AST · STL · BLK · TOV · PF</span></div>
@@ -1144,7 +1219,6 @@ function MatchesPage({ teams, players, matches, teamById, onRefresh, onNotice }:
               <FormNotice message={error} />
               <div className="form-actions match-actions"><button className="button button-outline" type="button" onClick={resetForm}>Cancel</button><button className="button button-primary" type="submit" disabled={saving}>{saving ? "Saving…" : editing ? "Save game" : "Record game"}</button></div>
             </form>
-          )}
         </section>
       )}
 

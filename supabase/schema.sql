@@ -53,15 +53,40 @@ CREATE TABLE IF NOT EXISTS public.matches (
     id TEXT PRIMARY KEY,
     week TEXT NOT NULL DEFAULT 'Game 1',
     match_date TEXT NOT NULL,
-    team_a_id TEXT NOT NULL REFERENCES public.teams(id) ON DELETE CASCADE,
+    team_a_id TEXT REFERENCES public.teams(id) ON DELETE SET NULL,
+    opponent_a_name TEXT,
     score_a INTEGER NOT NULL DEFAULT 0,
-    team_b_id TEXT NOT NULL REFERENCES public.teams(id) ON DELETE CASCADE,
+    team_b_id TEXT REFERENCES public.teams(id) ON DELETE SET NULL,
+    opponent_b_name TEXT,
     score_b INTEGER NOT NULL DEFAULT 0,
     box_scores JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_matches_created_at ON public.matches(created_at DESC);
+
+-- Preserve historical team names and allow opponents outside this program.
+ALTER TABLE public.matches ADD COLUMN IF NOT EXISTS opponent_a_name TEXT;
+ALTER TABLE public.matches ADD COLUMN IF NOT EXISTS opponent_b_name TEXT;
+UPDATE public.matches AS matches
+SET opponent_a_name = teams.name
+FROM public.teams AS teams
+WHERE matches.team_a_id = teams.id AND matches.opponent_a_name IS NULL;
+UPDATE public.matches AS matches
+SET opponent_b_name = teams.name
+FROM public.teams AS teams
+WHERE matches.team_b_id = teams.id AND matches.opponent_b_name IS NULL;
+
+ALTER TABLE public.matches ALTER COLUMN team_a_id DROP NOT NULL;
+ALTER TABLE public.matches ALTER COLUMN team_b_id DROP NOT NULL;
+ALTER TABLE public.matches DROP CONSTRAINT IF EXISTS matches_team_a_id_fkey;
+ALTER TABLE public.matches DROP CONSTRAINT IF EXISTS matches_team_b_id_fkey;
+ALTER TABLE public.matches
+    ADD CONSTRAINT matches_team_a_id_fkey
+    FOREIGN KEY (team_a_id) REFERENCES public.teams(id) ON DELETE SET NULL;
+ALTER TABLE public.matches
+    ADD CONSTRAINT matches_team_b_id_fkey
+    FOREIGN KEY (team_b_id) REFERENCES public.teams(id) ON DELETE SET NULL;
 
 -- =====================================================================
 -- Row Level Security (RLS)

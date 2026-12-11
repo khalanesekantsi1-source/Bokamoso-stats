@@ -15,6 +15,7 @@ BOKAMOSO HoopsAnalytics is a responsive basketball tournament dashboard deployed
 - Public content: overview, teams, players, games/box scores and privacy information
 
 The application reads public team, player and match data. Supabase write operations are restricted by RLS to UUIDs listed in `public.admin_users`.
+Games support named opponents outside the tournament; linked tournament teams are optional.
 
 ## 2. Findings and fixes
 

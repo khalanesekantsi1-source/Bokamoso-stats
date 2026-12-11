@@ -30,3 +30,15 @@ test("mobile layout has no horizontal page overflow", async ({ page }, testInfo)
   }));
   expect(dimensions.pageWidth).toBeLessThanOrEqual(dimensions.viewport);
 });
+
+test("records a match between two outside opponents", async ({ page }) => {
+  await page.getByRole("button", { name: "Games", exact: true }).click();
+  await page.getByRole("button", { name: "Record a game" }).click();
+  await page.getByRole("textbox", { name: "Home opponent name" }).fill("Bokamoso U18");
+  await page.getByRole("textbox", { name: "Away opponent name" }).fill("International Select");
+  await page.getByRole("spinbutton", { name: "Home score" }).fill("76");
+  await page.getByRole("spinbutton", { name: "Away score" }).fill("69");
+  await page.getByRole("button", { name: "Record game", exact: true }).click();
+  await expect(page.getByText("International Select")).toBeVisible();
+  await expect(page.getByText("Bokamoso U18")).toBeVisible();
+});

@@ -46,9 +46,11 @@ export type Match = {
   id: string;
   week: string;
   match_date: string;
-  team_a_id: string;
+  team_a_id: string | null;
+  opponent_a_name?: string | null;
   score_a: number;
-  team_b_id: string;
+  team_b_id: string | null;
+  opponent_b_name?: string | null;
   score_b: number;
   box_scores: BoxScore[];
   created_at: string;

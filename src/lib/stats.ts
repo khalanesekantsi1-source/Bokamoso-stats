@@ -19,23 +19,25 @@ export function calculateStandings(teams: Team[], matches: Match[]): Standing[] 
   );
 
   for (const match of matches) {
-    const home = rows.get(match.team_a_id);
-    const away = rows.get(match.team_b_id);
-    if (!home || !away) continue;
-
-    home.played += 1;
-    away.played += 1;
-    home.pointsFor += match.score_a;
-    home.pointsAgainst += match.score_b;
-    away.pointsFor += match.score_b;
-    away.pointsAgainst += match.score_a;
+    const home = match.team_a_id ? rows.get(match.team_a_id) : undefined;
+    const away = match.team_b_id ? rows.get(match.team_b_id) : undefined;
+    if (home) {
+      home.played += 1;
+      home.pointsFor += match.score_a;
+      home.pointsAgainst += match.score_b;
+    }
+    if (away) {
+      away.played += 1;
+      away.pointsFor += match.score_b;
+      away.pointsAgainst += match.score_a;
+    }
 
     if (match.score_a > match.score_b) {
-      home.wins += 1;
-      away.losses += 1;
+      if (home) home.wins += 1;
+      if (away) away.losses += 1;
     } else if (match.score_b > match.score_a) {
-      away.wins += 1;
-      home.losses += 1;
+      if (away) away.wins += 1;
+      if (home) home.losses += 1;
     }
   }
 

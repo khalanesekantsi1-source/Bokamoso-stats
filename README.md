@@ -2,6 +2,8 @@
 
 A Vercel-ready basketball tournament dashboard backed by Supabase. It includes team and
 player roster management, game scores, player box scores, standings, and season leaders.
+Games can be recorded between tournament teams, outside clubs, schools, national teams, or
+other international opponents without adding those opponents to the tournament roster.
 
 ## Run locally
 
@@ -11,8 +13,9 @@ player roster management, game scores, player box scores, standings, and season 
 4. Start the development server with `npm run dev`.
 
 Supabase mode expects the tables in [`supabase/schema.sql`](./supabase/schema.sql). If you have
-already run the schema in Supabase, do not run it again just to deploy the frontend. Local demo
-data does not sync across browsers or devices.
+already run an older version of the schema, rerun the updated SQL to add external-opponent
+support and preserve historical game records when a team is deleted. Local demo data does not
+sync across browsers or devices.
 
 ## Deploy to Vercel
 
