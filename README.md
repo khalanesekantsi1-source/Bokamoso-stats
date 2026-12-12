@@ -40,9 +40,12 @@ Password-reset email limits are enforced by Supabase Auth, not by this site. If 
 The public dashboard refreshes when an administrator changes teams, players, game scores, or box scores. It shows an in-page update notice and announces MVP ladder movement while the site is open. The public Realtime event feed contains only the changed table and operation, not player or match data; apply the latest `supabase/schema.sql` for this feed. Vercel serves the static site, while Supabase serves shared data and live events. Before launch, confirm the Supabase project's Realtime concurrent-connection quota and database capacity cover at least 100 simultaneous readers; actual capacity depends on the selected Supabase plan and workload.
 
 Player box-score fields accept non-negative whole numbers or `NA` when a stat was not
-recorded. Unavailable stats are excluded from totals and MVP impact calculations rather than
-counted as zero. The dashboard shows scoring leaders separately from the all-around MVP and
-selects the All-Bokamoso First Team from the top five recorded MVP impact scores.
+recorded. Unavailable stats are excluded from totals and MVP PTS calculations rather than
+counted as zero. MVP PTS is calculated per game as points + 1.2 × rebounds + 1.5 × assists +
+2.5 × steals + 2.5 × blocks − 0.5 × missed field goals − 0.5 × missed free throws − 1.5 ×
+turnovers, with a 5-point bonus for a win. The dashboard shows scoring leaders separately
+from the MVP leaderboard and selects the All-Bokamoso First Team from the top five MVP PTS
+per-game scores.
 
 ## Add real data safely
 

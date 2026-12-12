@@ -244,7 +244,7 @@ input::placeholder { color: #607064; }
 .box-player > div { display: flex; flex-direction: column; gap: 4px; }
 .box-player strong { color: #dbe5d9; font-size: 9px; }
 .box-player small { color: #758378; font-size: 8px; }
-.box-inputs { display: grid; gap: 5px; grid-template-columns: repeat(7, minmax(43px, 1fr)); max-width: 490px; width: 100%; }
+.box-inputs { display: grid; gap: 5px; grid-template-columns: repeat(11, minmax(35px, 1fr)); max-width: 700px; width: 100%; }
 .box-inputs label { align-items: center; display: flex; flex-direction: column; gap: 4px; }
 .box-inputs label span { color: #748176; font-size: 7px; font-weight: 700; }
 .box-inputs input { background: #111a13; border: 1px solid #334035; border-radius: 4px; color: #e1e9df; font-size: 9px; height: 28px; padding: 0 3px; text-align: center; width: 100%; }
@@ -309,7 +309,7 @@ input::placeholder { color: #607064; }
   .box-score-heading { align-items: flex-start; flex-direction: column; gap: 7px; }
   .box-score-row { align-items: flex-start; flex-direction: column; }
   .box-player { min-width: 0; }
-  .box-inputs { grid-template-columns: repeat(7, minmax(0, 1fr)); max-width: none; }
+  .box-inputs { grid-template-columns: repeat(11, minmax(0, 1fr)); max-width: none; }
   .box-inputs input { height: 32px; }
   .page-footer { align-items: flex-start; flex-direction: column; gap: 5px; }
   .setup-banner { padding: 12px; }

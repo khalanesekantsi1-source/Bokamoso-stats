@@ -52,7 +52,16 @@ export function calculateStandings(teams: Team[], matches: Match[]): Standing[] 
 
 export function calculatePlayerTotals(matches: Match[]): PlayerTotals[] {
   const totals = new Map<string, PlayerTotals>();
-  const impactTotals = new Map<string, number>();
+  const mvpTotals = new Map<string, number>();
+  const weights: Partial<Record<(typeof STAT_FIELDS)[number]["key"], number>> = {
+    points: 1,
+    rebounds: 1.2,
+    assists: 1.5,
+    steals: 2.5,
+    blocks: 2.5,
+    turnovers: -1.5,
+  };
+  const mvpStatKeys = ["points", "rebounds", "assists", "steals", "blocks", "turnovers"] as const;
   for (const match of matches) {
     for (const line of match.box_scores) {
       const total = totals.get(line.player_id) ?? {
@@ -61,8 +70,8 @@ export function calculatePlayerTotals(matches: Match[]): PlayerTotals[] {
         team_id: line.team_id,
         games: 0,
         pointsGames: 0,
-        impactGames: 0,
-        impactPerGame: 0,
+        mvpGames: 0,
+        mvpPtsPerGame: 0,
         points: 0,
         rebounds: 0,
         assists: 0,
@@ -76,24 +85,29 @@ export function calculatePlayerTotals(matches: Match[]): PlayerTotals[] {
         total.points += line.points;
         total.pointsGames += 1;
       }
-      const impact = STAT_FIELDS.reduce((score, { key }) => {
+      let mvpPts = STAT_FIELDS.reduce((score, { key }) => {
         const value = line[key];
         if (value === null || !Number.isFinite(value)) return score;
         if (key !== "points") total[key] += value;
-        const weight = {
-          points: 1,
-          rebounds: 1.2,
-          assists: 1.5,
-          steals: 2,
-          blocks: 2,
-          turnovers: -1.5,
-          fouls: -0.5,
-        }[key];
-        return score + value * weight;
+        return score + value * (weights[key] ?? 0);
       }, 0);
-      if (STAT_FIELDS.some(({ key }) => line[key] !== null)) {
-        total.impactGames += 1;
-        impactTotals.set(line.player_id, (impactTotals.get(line.player_id) ?? 0) + impact);
+
+      const missedFg = getMissedShots(line.fg_made, line.fg_attempted);
+      const missedFt = getMissedShots(line.ft_made, line.ft_attempted);
+      mvpPts -= (missedFg + missedFt) * 0.5;
+
+      const isWin =
+        (match.score_a > match.score_b && line.team_id === match.team_a_id) ||
+        (match.score_b > match.score_a && line.team_id === match.team_b_id);
+      if (isWin) mvpPts += 5;
+
+      const hasMvpData =
+        mvpStatKeys.some((key) => line[key] !== null) ||
+        (Number.isFinite(line.fg_made) && Number.isFinite(line.fg_attempted)) ||
+        (Number.isFinite(line.ft_made) && Number.isFinite(line.ft_attempted));
+      if (hasMvpData) {
+        total.mvpGames += 1;
+        mvpTotals.set(line.player_id, (mvpTotals.get(line.player_id) ?? 0) + mvpPts);
       }
       totals.set(line.player_id, total);
     }
@@ -101,11 +115,21 @@ export function calculatePlayerTotals(matches: Match[]): PlayerTotals[] {
   return [...totals.values()]
     .map((total) => ({
       ...total,
-      impactPerGame: average(impactTotals.get(total.player_id) ?? 0, total.impactGames),
+      mvpPtsPerGame: Number(average(mvpTotals.get(total.player_id) ?? 0, total.mvpGames).toFixed(1)),
     }))
     .sort(
-      (a, b) => b.impactPerGame - a.impactPerGame || b.points - a.points || a.player_name.localeCompare(b.player_name),
+      (a, b) => b.mvpPtsPerGame - a.mvpPtsPerGame || b.points - a.points || a.player_name.localeCompare(b.player_name),
     );
+}
+
+function getMissedShots(made: number | null | undefined, attempted: number | null | undefined): number {
+  if (
+    typeof made !== "number" ||
+    typeof attempted !== "number" ||
+    !Number.isFinite(made) ||
+    !Number.isFinite(attempted)
+  ) return 0;
+  return Math.max(0, attempted - made);
 }
 
 export function describeMvpRankChange(previous: PlayerTotals[], current: PlayerTotals[]): string {

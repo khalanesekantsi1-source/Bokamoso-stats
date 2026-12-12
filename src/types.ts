@@ -38,12 +38,12 @@ export type BoxScore = {
   player_id: string;
   player_name: string;
   team_id: string;
-  fg_made?: number;
-  fg_attempted?: number;
+  fg_made?: StatValue;
+  fg_attempted?: StatValue;
   three_made?: number;
   three_attempted?: number;
-  ft_made?: number;
-  ft_attempted?: number;
+  ft_made?: StatValue;
+  ft_attempted?: StatValue;
 } & Record<StatKey, StatValue>;
 
 export type Match = {
@@ -76,6 +76,6 @@ export type PlayerTotals = {
   team_id: string;
   games: number;
   pointsGames: number;
-  impactGames: number;
-  impactPerGame: number;
+  mvpGames: number;
+  mvpPtsPerGame: number;
 } & Record<StatKey, number>;

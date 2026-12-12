@@ -73,7 +73,7 @@ describe("calculatePlayerTotals", () => {
     expect(calculatePlayerTotals(matches)[0]).toMatchObject({ player_id: "p1", games: 1, points: 20, assists: 4 });
   });
 
-  it("ranks overall per-game impact above points-only scoring", () => {
+  it("ranks overall per-game MVP PTS above points-only scoring", () => {
     const matches: Match[] = [{
       id: "m1", week: "1", match_date: "2026-01-01",
       team_a_id: "a", score_a: 75, team_b_id: "b", score_b: 60,
@@ -94,7 +94,58 @@ describe("calculatePlayerTotals", () => {
       .toEqual(["all-around", "scorer"]);
   });
 
-  it("omits unavailable stats from impact and excludes all-NA games from MVP eligibility", () => {
+  it("applies missed-shot penalties and a win bonus, then rounds MVP PTS per game", () => {
+    const matches: Match[] = [{
+      id: "m1", week: "1", match_date: "2026-01-01",
+      team_a_id: "a", score_a: 75, team_b_id: "b", score_b: 60,
+      box_scores: [
+        {
+          player_id: "winner", player_name: "Winner", team_id: "a",
+          points: 10, rebounds: 2, assists: 2, steals: 1, blocks: 1, turnovers: 2, fouls: 0,
+          fg_made: 5, fg_attempted: 7, ft_made: 1, ft_attempted: 3,
+        },
+        {
+          player_id: "loser", player_name: "Loser", team_id: "b",
+          points: 10, rebounds: 2, assists: 2, steals: 1, blocks: 1, turnovers: 2, fouls: 0,
+          fg_made: 5, fg_attempted: 7, ft_made: 1, ft_attempted: 3,
+        },
+      ],
+      created_at: "",
+    }];
+
+    const totals = calculatePlayerTotals(matches);
+    expect(totals.map(({ player_id, mvpPtsPerGame }) => [player_id, mvpPtsPerGame]))
+      .toEqual([["winner", 20.4], ["loser", 15.4]]);
+  });
+
+  it("rounds averaged MVP PTS to one decimal before ranking", () => {
+    const matches: Match[] = [1, 0, 0].map((points, index) => ({
+      id: `m${index}`,
+      week: "1",
+      match_date: "2026-01-01",
+      team_a_id: "a",
+      score_a: 60,
+      team_b_id: "b",
+      score_b: 60,
+      box_scores: [{
+        player_id: "p1",
+        player_name: "Player",
+        team_id: "a",
+        points,
+        rebounds: 0,
+        assists: 0,
+        steals: 0,
+        blocks: 0,
+        turnovers: 0,
+        fouls: 0,
+      }],
+      created_at: "",
+    }));
+
+    expect(calculatePlayerTotals(matches)[0].mvpPtsPerGame).toBe(0.3);
+  });
+
+  it("rounds season MVP PTS per game before ranking and excludes all-NA games", () => {
     const matches: Match[] = [{
       id: "m1", week: "1", match_date: "2026-01-01",
       team_a_id: "a", score_a: 75, team_b_id: "b", score_b: 60,
@@ -113,9 +164,9 @@ describe("calculatePlayerTotals", () => {
 
     const totals = calculatePlayerTotals(matches);
     expect(totals.find((player) => player.player_id === "partial"))
-      .toMatchObject({ points: 12, rebounds: 0, impactGames: 1, impactPerGame: 16.5 });
+      .toMatchObject({ points: 12, rebounds: 0, mvpGames: 1, mvpPtsPerGame: 21.5 });
     expect(totals.find((player) => player.player_id === "unknown"))
-      .toMatchObject({ pointsGames: 0, impactGames: 0, impactPerGame: 0 });
+      .toMatchObject({ pointsGames: 0, mvpGames: 0, mvpPtsPerGame: 0 });
   });
 });
 
@@ -126,8 +177,8 @@ describe("describeMvpRankChange", () => {
     team_id: "a",
     games: 1,
     pointsGames: 1,
-    impactGames: 1,
-    impactPerGame: 1,
+    mvpGames: 1,
+    mvpPtsPerGame: 1,
     points: 1,
     rebounds: 0,
     assists: 0,

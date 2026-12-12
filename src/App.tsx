@@ -30,7 +30,8 @@ const pageItems: { id: Page; label: string; icon: string }[] = [
   { id: "audit", label: "Change history", icon: "↻" },
 ];
 
-type BoxScoreDraft = Omit<BoxScore, StatKey> & Record<StatKey, string>;
+type ShotStatKey = "fg_made" | "fg_attempted" | "ft_made" | "ft_attempted";
+type BoxScoreDraft = Omit<BoxScore, StatKey | ShotStatKey> & Record<StatKey | ShotStatKey, string>;
 
 function emptyStats(): Record<StatKey, string> {
   return {
@@ -50,6 +51,10 @@ function makeBoxScore(player: Player): BoxScoreDraft {
     player_name: player.name,
     team_id: player.team_id,
     ...emptyStats(),
+    fg_made: "NA",
+    fg_attempted: "NA",
+    ft_made: "NA",
+    ft_attempted: "NA",
   };
 }
 
@@ -82,6 +87,10 @@ function parseBoxScoreDraft(draft: BoxScoreDraft): BoxScore {
     blocks: parseDraftStat(draft.blocks),
     turnovers: parseDraftStat(draft.turnovers),
     fouls: parseDraftStat(draft.fouls),
+    fg_made: parseDraftStat(draft.fg_made),
+    fg_attempted: parseDraftStat(draft.fg_attempted),
+    ft_made: parseDraftStat(draft.ft_made),
+    ft_attempted: parseDraftStat(draft.ft_attempted),
   };
 }
 
@@ -95,6 +104,10 @@ function boxScoreToDraft(line: BoxScore): BoxScoreDraft {
     blocks: line.blocks === null ? "NA" : String(line.blocks),
     turnovers: line.turnovers === null ? "NA" : String(line.turnovers),
     fouls: line.fouls === null ? "NA" : String(line.fouls),
+    fg_made: line.fg_made == null ? "NA" : String(line.fg_made),
+    fg_attempted: line.fg_attempted == null ? "NA" : String(line.fg_attempted),
+    ft_made: line.ft_made == null ? "NA" : String(line.ft_made),
+    ft_attempted: line.ft_attempted == null ? "NA" : String(line.ft_attempted),
   };
 }
 
@@ -123,12 +136,12 @@ function normalizeBoxScores(value: unknown): BoxScore[] {
       blocks: normalizeStatValue(row.blocks),
       turnovers: normalizeStatValue(row.turnovers),
       fouls: normalizeStatValue(row.fouls),
-      fg_made: Number(row.fg_made) || 0,
-      fg_attempted: Number(row.fg_attempted) || 0,
+      fg_made: row.fg_made == null ? null : normalizeStatValue(row.fg_made),
+      fg_attempted: row.fg_attempted == null ? null : normalizeStatValue(row.fg_attempted),
       three_made: Number(row.three_made) || 0,
       three_attempted: Number(row.three_attempted) || 0,
-      ft_made: Number(row.ft_made) || 0,
-      ft_attempted: Number(row.ft_attempted) || 0,
+      ft_made: row.ft_made == null ? null : normalizeStatValue(row.ft_made),
+      ft_attempted: row.ft_attempted == null ? null : normalizeStatValue(row.ft_attempted),
     }];
   });
 }
@@ -356,7 +369,7 @@ function App() {
   const standings = useMemo(() => calculateStandings(teams, matches), [matches, teams]);
   const playerLeaders = useMemo(() => calculatePlayerTotals(matches), [matches]);
   const mvpLeaders = useMemo(
-    () => playerLeaders.filter((player) => player.impactGames > 0),
+    () => playerLeaders.filter((player) => player.mvpGames > 0),
     [playerLeaders],
   );
   const scoringLeaders = useMemo(
@@ -668,7 +681,7 @@ function PlayerLeaderPanel({
   subtitle: string;
   emptyText: string;
   leaders: PlayerTotals[];
-  metric: "impact" | "points";
+  metric: "mvp" | "points";
   players: Player[];
   teamById: Map<string, Team>;
   onNavigate: (page: Page) => void;
@@ -691,8 +704,8 @@ function PlayerLeaderPanel({
                   <small>{teamById.get(leader.team_id)?.name ?? "Former player"}</small>
                 </div>
                 <div className="leader-score">
-                  <strong>{metric === "impact" ? leader.impactPerGame.toFixed(1) : leader.points}</strong>
-                  <small>{metric === "impact" ? "IMPACT/G" : "PTS"}</small>
+                  <strong>{metric === "mvp" ? leader.mvpPtsPerGame.toFixed(1) : leader.points}</strong>
+                  <small>{metric === "mvp" ? "MVP PTS/G" : "PTS"}</small>
                 </div>
               </div>
             );
@@ -779,10 +792,10 @@ function OverviewPage({
 
         <PlayerLeaderPanel
           title="Season MVP"
-          subtitle="Per-game impact from available stats; NA values are excluded."
+          subtitle="MVP PTS per game; NA values are excluded."
           emptyText="Add at least one recorded stat to rank MVP candidates."
           leaders={mvpLeaders}
-          metric="impact"
+          metric="mvp"
           players={players}
           teamById={teamById}
           onNavigate={onNavigate}
@@ -802,10 +815,10 @@ function OverviewPage({
         />
         <PlayerLeaderPanel
           title="All-Bokamoso First Team"
-          subtitle="Top five players across all teams by all-around impact."
+          subtitle="Top five players across all teams by MVP PTS per game."
           emptyText="Add recorded player stats to choose the First Team."
           leaders={mvpLeaders.slice(0, 5)}
-          metric="impact"
+          metric="mvp"
           players={players}
           teamById={teamById}
           onNavigate={onNavigate}
@@ -1369,10 +1382,11 @@ function MatchesPage({ teams, players, matches, teamById, isAdmin, onRefresh, on
       }
       const boxScores = activePlayers
         .map((player) => parseBoxScoreDraft(boxEntries[player.id] ?? makeBoxScore(player)))
-        .filter((line) => STAT_FIELDS.some(({ key }) => {
-          const value = line[key];
-          return value === null || value > 0;
-        }));
+        .filter((line) =>
+          STAT_FIELDS.some(({ key }) => line[key] === null || line[key] > 0) ||
+          (["fg_made", "fg_attempted", "ft_made", "ft_attempted"] as const)
+            .some((key) => line[key] !== null && line[key] !== undefined && line[key] > 0),
+        );
       const payload = matchSchema.parse({
         week: week || "Game",
         match_date: date,
@@ -1514,7 +1528,7 @@ function MatchesPage({ teams, players, matches, teamById, isAdmin, onRefresh, on
                 </div>
               </div>
 
-              <div className="box-score-heading"><div><h3>Player box scores</h3><p>Enter stats for players who appeared. Type NA when a stat was not recorded; it is excluded from totals and MVP calculations.</p></div><span className="stat-hint">PTS · REB · AST · STL · BLK · TOV · PF</span></div>
+              <div className="box-score-heading"><div><h3>Player box scores</h3><p>Enter stats for players who appeared. Type NA when a stat was not recorded; it is excluded from totals and MVP calculations.</p></div><span className="stat-hint">PTS · REB · AST · STL · BLK · TOV · PF · FGM · FGA · FTM · FTA</span></div>
               {activePlayers.length === 0 ? (
                 <div className="inline-hint">No players are assigned to these teams yet. You can save the score now and add box scores later by editing the game.</div>
               ) : (
@@ -1527,6 +1541,14 @@ function MatchesPage({ teams, players, matches, teamById, isAdmin, onRefresh, on
                         <div className="box-inputs">
                           {STAT_FIELDS.map(({ key, label }) => (
                             <label key={key}><span>{label}</span><input type="text" aria-label={`${player.name} ${label}`} value={box[key]} onChange={(event) => changeStat(player, key, event.target.value)} /></label>
+                          ))}
+                          {([
+                            ["fg_made", "FGM"],
+                            ["fg_attempted", "FGA"],
+                            ["ft_made", "FTM"],
+                            ["ft_attempted", "FTA"],
+                          ] as const).map(([key, label]) => (
+                            <label key={key}><span>{label}</span><input type="text" aria-label={`${player.name} ${label}`} value={box[key]} onChange={(event) => setBoxEntries((current) => ({ ...current, [player.id]: { ...(current[player.id] ?? makeBoxScore(player)), [key]: event.target.value } }))} /></label>
                           ))}
                         </div>
                       </div>

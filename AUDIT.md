@@ -40,8 +40,8 @@
 - `average` returns `0` for non-finite inputs or a non-positive denominator (`src/lib/stats.ts:8-11`); tests cover normal and zero-game cases (`src/lib/stats.test.ts:17-22`).
 - `safePercent` returns `0` when attempts are zero/non-positive and otherwise returns the unrounded ratio × 100 (`src/lib/stats.ts:3-6`). Tests cover 0/0 and 3/4 (`src/lib/stats.test.ts:10-15`). It does not clamp made > attempted, and no shooting fields currently use it.
 - Standings count games for linked teams, award wins/losses only when scores differ, and sort by wins, differential, points-for, then name (`src/lib/stats.ts:13-50`). Tests cover a win, tie, and external opponent (`src/lib/stats.test.ts:24-60`). There is no explicit tie-break/standings policy for a competition beyond this ordering.
-- Player totals sum recorded values. MVP impact is `PTS + 1.2*REB + 1.5*AST + 2*STL + 2*BLK - 1.5*TOV - 0.5*PF`, averaged over games with at least one known stat (`src/lib/stats.ts:53-108`). `NA`/null values are omitted; tests cover weighted ordering and all-NA/partial games (`src/lib/stats.test.ts:62-120`). The weights and minimum sample size need owner/rules approval before results are treated as an official award.
-- The displayed impact score is rounded to one decimal (`src/App.tsx:515-526`). The app does not calculate minutes-based or field-goal efficiency metrics.
+- Player totals sum recorded values. MVP PTS is `PTS + 1.2*REB + 1.5*AST + 2.5*STL + 2.5*BLK - 0.5*missed FG - 0.5*missed FT - 1.5*TOV + 5 for a win`, averaged over games with at least one known stat (`src/lib/stats.ts`). Missed shots use makes and attempts when both are recorded; unavailable values are excluded. Results are rounded to one decimal before ranking.
+- The displayed MVP PTS is rounded to one decimal. Field-goal and free-throw makes/attempts are captured in the match box-score editor; no minutes-based metric is calculated.
 
 ## Security and operations notes
 
