@@ -28,7 +28,8 @@ devices.
    ```
 
 4. In Vercel, add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` under **Project → Settings → Environment Variables** for Production (and Preview only if needed). Get them from Supabase **Project Settings → API**.
-5. Redeploy. Open the site and sign in with the administrator account. Confirm visitors see no add/edit/delete controls and cannot mutate raw tables through the Supabase API.
+5. In Supabase **Authentication → URL Configuration**, set the deployed site as the Site URL and allow its origin in Redirect URLs so password recovery links can return to the app.
+6. Redeploy. Open the site and sign in with the administrator account. Confirm visitors see no add/edit/delete controls and cannot mutate raw tables through the Supabase API.
 
 Configure login rate limits and JWT/session lifetime under Supabase **Authentication** settings before launch. The app uses Supabase Auth sessions and its server-side rate limiting; project-level values are not stored in this repository. Set a strong unique password, enable email verification, and remove administrator UUIDs from `admin_users` when access should end.
 

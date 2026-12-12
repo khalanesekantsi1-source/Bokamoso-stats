@@ -160,6 +160,7 @@ td:first-child, th:first-child { padding-left: 0; }
 .auth-form { display: grid; gap: 8px; grid-template-columns: minmax(120px, 180px) minmax(120px, 180px) auto; margin-top: 10px; }
 .auth-form input { background: #111a13; border: 1px solid #344136; border-radius: 6px; color: #e1e9e0; font-size: 11px; min-height: 36px; padding: 0 10px; }
 .auth-error { color: #ffb9aa; font-size: 10px; grid-column: 1 / -1; }
+.auth-forgot-password { justify-self: start; }
 .privacy-options { border: 1px solid #344136; border-radius: 7px; display: grid; gap: 7px; padding: 9px 11px; }
 .privacy-options legend { color: #aab6ab; font-size: 9px; padding: 0 5px; }
 .privacy-options label { display: flex; gap: 7px; }
