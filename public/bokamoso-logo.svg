@@ -1,60 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" role="img" aria-labelledby="title">
   <title id="title">Bokamoso Basketball Development Program</title>
-  <defs>
-    <clipPath id="ball">
-      <circle cx="200" cy="128" r="105"/>
-    </clipPath>
-    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#ffbf27"/>
-      <stop offset=".58" stop-color="#ff8b16"/>
-      <stop offset="1" stop-color="#ed551c"/>
-    </linearGradient>
-    <linearGradient id="orange" x1="0" y1="0" x2=".9" y2="1">
-      <stop stop-color="#ff9d1b"/>
-      <stop offset="1" stop-color="#e9501d"/>
-    </linearGradient>
-    <linearGradient id="red" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#ec2638"/>
-      <stop offset="1" stop-color="#a90d2b"/>
-    </linearGradient>
-    <linearGradient id="purple" x1="0" y1="0" x2="1" y2="1">
-      <stop stop-color="#493b98"/>
-      <stop offset="1" stop-color="#25205f"/>
-    </linearGradient>
-  </defs>
-  <g clip-path="url(#ball)" transform="translate(52 53) scale(.74)">
-    <circle cx="200" cy="128" r="105" fill="url(#orange)"/>
-    <path d="M183 126C148 99 122 65 124 26 150 8 178 1 211 5c2 48-5 87-28 121Z" fill="url(#gold)"/>
-    <path d="M190 125c29-42 49-79 43-117 32 7 59 23 78 47-31 38-70 61-121 70Z" fill="url(#gold)"/>
-    <path d="M193 132c42-28 79-47 118-48 12 23 18 48 16 73-43 8-88-1-134-25Z" fill="url(#red)"/>
-    <path d="M191 134c45 13 83 36 110 70-18 25-43 42-71 51-24-36-38-77-39-121Z" fill="url(#red)"/>
-    <path d="M187 136c6 47 20 85 48 116-24 19-51 28-80 27-14-42-5-94 32-143Z" fill="url(#orange)"/>
-    <path d="M184 132c-37 33-61 70-73 113-27-14-48-36-61-64 32-34 74-50 134-49Z" fill="url(#purple)"/>
-    <path d="M183 129c-50 3-93-6-127-31 7-30 23-55 46-73 31 25 57 59 81 104Z" fill="url(#purple)"/>
-    <path d="M191 124c-18-43-25-81-18-119 13-4 26-6 39-5 2 47-4 86-21 124Z" fill="url(#gold)"/>
-    <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M183 127C147 100 117 70 98 30" stroke-width="8"/>
-      <path d="M190 127C222 94 244 60 248 17" stroke-width="8"/>
-      <path d="M190 128C225 105 271 86 319 82" stroke-width="8"/>
-      <path d="M190 130C227 146 263 174 290 211" stroke-width="8"/>
-      <path d="M187 132C181 174 187 215 210 255" stroke-width="8"/>
-      <path d="M184 131C151 151 126 183 111 224" stroke-width="8"/>
-      <path d="M183 128C143 139 106 140 70 126" stroke-width="8"/>
-      <path d="M190 126C175 86 168 48 174 9" stroke-width="7"/>
-    </g>
-    <path d="M198 115c-7 5-12 15-11 24-10 1-17 8-20 18 10-5 17-5 23 1-8 7-12 16-10 24 7-8 15-11 24-8-1 13 4 22 13 27-2-12 1-20 10-25 8 8 18 10 27 5-11-6-15-13-14-23 11-2 19-8 22-18-11 6-20 5-27-2 5-9 5-18-1-26-3 12-10 18-21 18-2-9-7-14-15-15z" fill="#fff"/>
-    <path d="m167 128-7 3 6 4-2 8 8-4 6 5 1-8 7-5-8-2-3-7zM233 128l-4 4 6 2 2 7 4-6 7 1-3-6 3-6-7 2-5-4zM204 170l-4 5 6 1 2 6 4-5 6 1-3-5 3-5-6 2-4-4zM176 179l-3 4 5 1 1 5 4-4 5 1-2-5 2-4-5 2-4-3z" fill="#fff"/>
-    <g fill="#fff">
-      <circle cx="151" cy="139" r="2.8"/><circle cx="145" cy="151" r="2"/>
-      <circle cx="157" cy="161" r="2.3"/><circle cx="165" cy="174" r="1.8"/>
-      <circle cx="230" cy="112" r="2.5"/><circle cx="241" cy="106" r="1.8"/>
-      <circle cx="251" cy="119" r="2.2"/><circle cx="242" cy="140" r="1.8"/>
-      <circle cx="224" cy="185" r="2.6"/><circle cx="235" cy="194" r="1.7"/>
-      <circle cx="217" cy="205" r="2"/><circle cx="180" cy="193" r="1.7"/>
-      <circle cx="154" cy="185" r="1.6"/><circle cx="139" cy="171" r="1.4"/>
-    </g>
-    <circle cx="200" cy="128" r="105" fill="none" stroke="#db591b" stroke-width="4"/>
-  </g>
+  <image href="/bokamoso-basketball.png" x="95" y="23" width="210" height="210" preserveAspectRatio="xMidYMid meet"/>
   <text x="200" y="280" fill="#080808" font-family="Arial, Helvetica, sans-serif" font-size="37" font-weight="900" letter-spacing="-2.2" text-anchor="middle" textLength="282" lengthAdjust="spacingAndGlyphs">BOKAMOSO</text>
   <text x="200" y="311" fill="#080808" font-family="Arial, Helvetica, sans-serif" font-size="29" font-weight="900" letter-spacing="-1" text-anchor="middle" textLength="252" lengthAdjust="spacingAndGlyphs">BASKETBALL</text>
   <text x="200" y="341" fill="#28234e" font-family="Arial, Helvetica, sans-serif" font-size="15" font-weight="500" letter-spacing="2.7" text-anchor="middle" textLength="254" lengthAdjust="spacingAndGlyphs">DEVELOPMENT PROGRAM</text>

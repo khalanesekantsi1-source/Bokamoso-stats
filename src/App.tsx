@@ -349,7 +349,7 @@ function App() {
 
       <main className="main-area">
         <header className="topbar">
-          <img className="mobile-brand-logo" src="/favicon.svg" alt="" />
+          <img className="mobile-brand-logo" src="/bokamoso-basketball.png" alt="" />
           <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>{pageTitle}</strong></div>
           <div className="topbar-right">
             <span className="connection-state">
