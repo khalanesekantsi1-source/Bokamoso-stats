@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { average, calculatePlayerTotals, calculateStandings, safePercent } from "./stats";
-import type { Match, Team } from "../types";
+import { average, calculatePlayerTotals, calculateStandings, describeMvpRankChange, safePercent } from "./stats";
+import type { Match, PlayerTotals, Team } from "../types";
 
 const teams: Team[] = [
   { id: "a", name: "Alpha", logo: "", sort_order: 1, created_at: "" },
@@ -116,5 +116,38 @@ describe("calculatePlayerTotals", () => {
       .toMatchObject({ points: 12, rebounds: 0, impactGames: 1, impactPerGame: 16.5 });
     expect(totals.find((player) => player.player_id === "unknown"))
       .toMatchObject({ pointsGames: 0, impactGames: 0, impactPerGame: 0 });
+  });
+});
+
+describe("describeMvpRankChange", () => {
+  const player = (player_id: string, player_name: string): PlayerTotals => ({
+    player_id,
+    player_name,
+    team_id: "a",
+    games: 1,
+    pointsGames: 1,
+    impactGames: 1,
+    impactPerGame: 1,
+    points: 1,
+    rebounds: 0,
+    assists: 0,
+    steals: 0,
+    blocks: 0,
+    turnovers: 0,
+    fouls: 0,
+  });
+
+  it("announces a new leader and the previous leader moving down", () => {
+    expect(describeMvpRankChange(
+      [player("p1", "PULUMO"), player("p2", "TJAMTJAM")],
+      [player("p2", "TJAMTJAM"), player("p1", "PULUMO")],
+    )).toBe("PULUMO moved down the MVP ladder. TJAMTJAM is now number one.");
+  });
+
+  it("announces upward movement below the top spot and ignores unchanged ranks", () => {
+    const before = [player("p1", "First"), player("p2", "Second"), player("p3", "Third")];
+    expect(describeMvpRankChange(before, [before[0], before[2], before[1]]))
+      .toBe("Third moved up to number 2 on the MVP ladder.");
+    expect(describeMvpRankChange(before, before)).toBe("");
   });
 });

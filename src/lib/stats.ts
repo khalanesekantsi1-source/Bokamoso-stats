@@ -108,6 +108,27 @@ export function calculatePlayerTotals(matches: Match[]): PlayerTotals[] {
     );
 }
 
+export function describeMvpRankChange(previous: PlayerTotals[], current: PlayerTotals[]): string {
+  const previousLeader = previous[0];
+  const currentLeader = current[0];
+  if (previousLeader?.player_id !== currentLeader?.player_id && currentLeader) {
+    return previousLeader
+      ? `${previousLeader.player_name} moved down the MVP ladder. ${currentLeader.player_name} is now number one.`
+      : `${currentLeader.player_name} is now number one on the MVP ladder.`;
+  }
+
+  const previousRanks = new Map(previous.map((player, index) => [player.player_id, index + 1]));
+  const movedUp = current.find((player, index) => {
+    const previousRank = previousRanks.get(player.player_id);
+    return previousRank !== undefined && index + 1 < previousRank;
+  });
+  if (movedUp) {
+    const rank = current.findIndex((player) => player.player_id === movedUp.player_id) + 1;
+    return `${movedUp.player_name} moved up to number ${rank} on the MVP ladder.`;
+  }
+  return "";
+}
+
 export function sanitizeBoxScore(line: BoxScore): BoxScore {
   return {
     ...line,

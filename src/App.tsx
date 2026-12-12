@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import {
   getErrorMessage,
@@ -6,7 +6,7 @@ import {
   supabase,
 } from "./lib/supabase";
 import { readLocalData, updateLocalData } from "./lib/local-store";
-import { calculatePlayerTotals, calculateStandings } from "./lib/stats";
+import { calculatePlayerTotals, calculateStandings, describeMvpRankChange } from "./lib/stats";
 import { matchSchema, playerSchema, teamSchema } from "./lib/forms";
 import {
   STAT_FIELDS,
@@ -176,6 +176,7 @@ function App() {
   const [brandTitle, setBrandTitle] = useState("BOKAMOSO HoopsAnalytics");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [liveUpdateError, setLiveUpdateError] = useState("");
   const [notice, setNotice] = useState("");
   const [isAdmin, setIsAdmin] = useState(false);
   const [authBusy, setAuthBusy] = useState(false);
@@ -184,6 +185,8 @@ function App() {
   const [authPassword, setAuthPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+  const mvpRanksRef = useRef<PlayerTotals[] | null>(null);
+  const pendingLiveUpdateRef = useRef(false);
 
   const refreshAdminStatus = useCallback(async () => {
     if (!supabase) {
@@ -250,7 +253,10 @@ function App() {
       if (error) throw error;
       setNotice("If an account exists for that email, a password reset link has been sent.");
     } catch (error) {
-      setAuthError(getErrorMessage(error));
+      const message = getErrorMessage(error);
+      setAuthError(/rate limit|too many requests|\b429\b/i.test(message)
+        ? "Supabase has temporarily limited password-reset emails for this project. Wait before trying again, or ask the administrator to configure custom SMTP and review Supabase Auth email rate limits."
+        : message);
     } finally {
       setAuthBusy(false);
     }
@@ -287,7 +293,7 @@ function App() {
     setNotice("Signed out.");
   }
 
-  const refreshData = useCallback(async () => {
+  const refreshData = useCallback(async (): Promise<boolean> => {
     setLoading(true);
     setLoadError("");
     try {
@@ -297,7 +303,7 @@ function App() {
         setPlayers(data.players);
         setMatches(data.matches);
         setBrandTitle(data.brandTitle);
-        return;
+        return true;
       }
 
       const [teamResult, playerResult, matchResult, settingsResult] = await Promise.all([
@@ -323,8 +329,10 @@ function App() {
       if (settingsResult.data?.brand_title) {
         setBrandTitle(settingsResult.data.brand_title);
       }
+      return true;
     } catch (error) {
       setLoadError(getErrorMessage(error));
+      return false;
     } finally {
       setLoading(false);
     }
@@ -357,6 +365,51 @@ function App() {
       .sort((a, b) => b.points - a.points || a.player_name.localeCompare(b.player_name)),
     [playerLeaders],
   );
+
+  useEffect(() => {
+    const currentRanks = mvpLeaders;
+    const previousRanks = mvpRanksRef.current;
+    if (pendingLiveUpdateRef.current) {
+      const rankNotice = previousRanks
+        ? describeMvpRankChange(previousRanks, currentRanks)
+        : "";
+      setNotice(rankNotice || "Tournament updates are live. Player stats and rankings have been refreshed.");
+      pendingLiveUpdateRef.current = false;
+    }
+    mvpRanksRef.current = currentRanks;
+  }, [matches, mvpLeaders]);
+
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    let refreshTimer = 0;
+    const channel = client
+      .channel("public-tournament-updates")
+      .on("postgres_changes", {
+        event: "INSERT",
+        schema: "public",
+        table: "public_updates",
+      }, () => {
+        pendingLiveUpdateRef.current = true;
+        window.clearTimeout(refreshTimer);
+        refreshTimer = window.setTimeout(() => {
+          void refreshData().then((success) => {
+            if (!success) pendingLiveUpdateRef.current = false;
+          });
+        }, 200);
+      })
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          setLiveUpdateError("");
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          setLiveUpdateError("Live updates are unavailable. Reload the page to check for new changes.");
+        }
+      });
+    return () => {
+      window.clearTimeout(refreshTimer);
+      void client.removeChannel(channel);
+    };
+  }, [refreshData]);
 
   const visiblePageItems = isAdmin && isSupabaseConfigured
     ? pageItems
@@ -447,6 +500,14 @@ function App() {
               <span><strong>Couldn’t load your tournament data.</strong> {loadError}</span>
               <button className="button button-small button-outline" onClick={() => void refreshData()}>
                 Try again
+              </button>
+            </div>
+          )}
+          {liveUpdateError && (
+            <div className="error-banner" role="alert">
+              <span><strong>Live updates unavailable.</strong> {liveUpdateError}</span>
+              <button className="button button-small button-outline" onClick={() => void refreshData()}>
+                Refresh data
               </button>
             </div>
           )}
@@ -852,7 +913,7 @@ type TeamPageProps = {
   players: Player[];
   matches: Match[];
   isAdmin: boolean;
-  onRefresh: () => Promise<void>;
+  onRefresh: () => Promise<boolean>;
   onNotice: (message: string) => void;
 };
 
@@ -1018,7 +1079,7 @@ type PlayersPageProps = {
   players: Player[];
   leaders: PlayerTotals[];
   isAdmin: boolean;
-  onRefresh: () => Promise<void>;
+  onRefresh: () => Promise<boolean>;
   onNotice: (message: string) => void;
 };
 
@@ -1212,7 +1273,7 @@ type MatchesPageProps = {
   matches: Match[];
   teamById: Map<string, Team>;
   isAdmin: boolean;
-  onRefresh: () => Promise<void>;
+  onRefresh: () => Promise<boolean>;
   onNotice: (message: string) => void;
 };
 
