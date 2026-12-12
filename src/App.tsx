@@ -182,6 +182,8 @@ function App() {
   const [authError, setAuthError] = useState("");
   const [authEmail, setAuthEmail] = useState("");
   const [authPassword, setAuthPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
 
   const refreshAdminStatus = useCallback(async () => {
     if (!supabase) {
@@ -202,7 +204,14 @@ function App() {
       return;
     }
     void refreshAdminStatus();
-    const { data } = supabase.auth.onAuthStateChange(() => {
+    const { data } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setIsPasswordRecovery(true);
+        setAuthPassword("");
+        setConfirmPassword("");
+        setAuthError("");
+        setNotice("Enter a new password for your administrator account.");
+      }
       void refreshAdminStatus();
     });
     return () => data.subscription.unsubscribe();
@@ -225,6 +234,47 @@ function App() {
     } catch (error) {
       setAuthError("Sign-in failed. Check your email and password.");
       void error;
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function requestPasswordReset() {
+    if (!supabase) return;
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(authEmail.trim(), {
+        redirectTo: window.location.origin,
+      });
+      if (error) throw error;
+      setNotice("If an account exists for that email, a password reset link has been sent.");
+    } catch (error) {
+      setAuthError(getErrorMessage(error));
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function updatePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) return;
+    if (authPassword !== confirmPassword) {
+      setAuthError("The passwords do not match.");
+      return;
+    }
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      const { error } = await supabase.auth.updateUser({ password: authPassword });
+      if (error) throw error;
+      setIsPasswordRecovery(false);
+      setAuthPassword("");
+      setConfirmPassword("");
+      setNotice("Password updated. You are signed in.");
+      await refreshAdminStatus();
+    } catch (error) {
+      setAuthError(getErrorMessage(error));
     } finally {
       setAuthBusy(false);
     }
@@ -375,16 +425,20 @@ function App() {
 
         <div className="page-content">
           {!isSupabaseConfigured && <SetupBanner />}
-          {isSupabaseConfigured && !isAdmin && (
+          {isSupabaseConfigured && (isPasswordRecovery || !isAdmin) && (
             <SetupBanner
               auth
+              recovery={isPasswordRecovery}
               email={authEmail}
               password={authPassword}
+              confirmPassword={confirmPassword}
               busy={authBusy}
               error={authError}
               onEmailChange={setAuthEmail}
               onPasswordChange={setAuthPassword}
-              onSubmit={signIn}
+              onConfirmPasswordChange={setConfirmPassword}
+              onSubmit={isPasswordRecovery ? updatePassword : signIn}
+              onForgotPassword={() => void requestPasswordReset()}
             />
           )}
           {notice && <div className="toast" role="status">{notice}</div>}
@@ -458,13 +512,17 @@ function App() {
 
 type SetupBannerProps = {
   auth?: boolean;
+  recovery?: boolean;
   email?: string;
   password?: string;
+  confirmPassword?: string;
   busy?: boolean;
   error?: string;
   onEmailChange?: (value: string) => void;
   onPasswordChange?: (value: string) => void;
+  onConfirmPasswordChange?: (value: string) => void;
   onSubmit?: (event: FormEvent<HTMLFormElement>) => void;
+  onForgotPassword?: () => void;
 };
 
 function SetupBanner(props: SetupBannerProps = {}) {
@@ -475,30 +533,58 @@ function SetupBanner(props: SetupBannerProps = {}) {
         <strong>{props.auth ? "Administrator sign-in required" : "Local demo mode"}</strong>
         <p>
           {props.auth
-            ? "Public visitors can view results. Sign in with an administrator account to edit records."
+            ? props.recovery
+              ? "Choose a new password below to finish recovering your administrator account."
+              : "Public visitors can view results. Sign in with an administrator account to edit records."
             : "Teams and stats are saved only in this browser. Production sign-in and shared data require VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Vercel, followed by a new deployment."}
         </p>
         {props.auth && props.onSubmit && (
           <form className="auth-form" onSubmit={props.onSubmit}>
+            {!props.recovery && (
+              <input
+                aria-label="Administrator email"
+                type="email"
+                required
+                value={props.email}
+                onChange={(event) => props.onEmailChange?.(event.target.value)}
+                placeholder="Email"
+              />
+            )}
             <input
-              aria-label="Administrator email"
-              type="email"
-              required
-              value={props.email}
-              onChange={(event) => props.onEmailChange?.(event.target.value)}
-              placeholder="Email"
-            />
-            <input
-              aria-label="Administrator password"
+              aria-label={props.recovery ? "New administrator password" : "Administrator password"}
               type="password"
               required
+              minLength={props.recovery ? 6 : undefined}
               value={props.password}
               onChange={(event) => props.onPasswordChange?.(event.target.value)}
-              placeholder="Password"
+              placeholder={props.recovery ? "New password" : "Password"}
             />
+            {props.recovery && (
+              <input
+                aria-label="Confirm new password"
+                type="password"
+                required
+                minLength={6}
+                value={props.confirmPassword}
+                onChange={(event) => props.onConfirmPasswordChange?.(event.target.value)}
+                placeholder="Confirm new password"
+              />
+            )}
             <button className="button button-primary button-small" type="submit" disabled={props.busy}>
-              {props.busy ? "Signing in…" : "Sign in"}
+              {props.busy
+                ? props.recovery ? "Updating…" : "Signing in…"
+                : props.recovery ? "Update password" : "Sign in"}
             </button>
+            {!props.recovery && props.onForgotPassword && (
+              <button
+                className="text-button auth-forgot-password"
+                type="button"
+                disabled={props.busy}
+                onClick={props.onForgotPassword}
+              >
+                Forgot password?
+              </button>
+            )}
             {props.error && <span className="auth-error" role="alert">{props.error}</span>}
           </form>
         )}
