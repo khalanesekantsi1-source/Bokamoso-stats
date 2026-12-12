@@ -47,13 +47,17 @@ turnovers, with a 5-point bonus for a win. The dashboard shows scoring leaders s
 from the MVP leaderboard and selects the All-Bokamoso First Team from the top five MVP PTS
 per-game scores.
 
+Season scoring leaders aggregate points by player across all recorded games. Administrators
+can explicitly mark a game as a forfeit; games with no player stats are not automatically
+treated as forfeits.
+
 ## Add real data safely
 
 - Confirm player and team details against the official score sheet before saving.
 - Names and photos are public by default, as configured for this program. Use a player's privacy controls to hide them when requested; hidden values are filtered by the database views as well as the UI.
 - Enter `NA` for unavailable box-score values; use `0` only when the statistic was recorded and the player had none.
 - Review every game score and player line before saving, and keep a separate source score sheet. This app has no built-in export or backup.
-- Admins can open **Change history** to review the last 100 database changes, including the actor, timestamp, and before/after values. Concurrent edits are rejected instead of silently overwriting one another. There is no one-click undo; restore data carefully using the recorded values.
+- Admins can open **Change history** to review the last 100 database changes, including the actor, timestamp, and before/after values. The latest change to a team, player, or game can be undone or restored; newer changes must be restored first. Team changes can affect related players, which may need to be restored separately.
 - For privacy, correction, and removal requests, families can contact [khalanesekantsi1@gmail.com](mailto:khalanesekantsi1@gmail.com).
 - Do not put a Supabase `service_role` key in this frontend, Vercel `VITE_` variables, or this repository. The frontend uses only the public anon/publishable key; RLS must remain enabled.
 
@@ -69,6 +73,9 @@ per-game scores.
 
 The frontend must only use the anon/publishable key. Never add a Supabase `service_role`
 key to frontend code or Vercel variables used by this client app.
+
+The static page metadata includes Open Graph and Twitter image tags using the repository's
+public basketball image for link previews.
 
 ## Pre-launch checklist
 

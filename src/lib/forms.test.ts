@@ -15,6 +15,7 @@ const validMatch = {
 describe("matchSchema", () => {
   it("accepts a real leap-day date", () => {
     expect(matchSchema.safeParse(validMatch).success).toBe(true);
+    expect(matchSchema.parse(validMatch).is_forfeit).toBe(false);
   });
 
   it.each(["2026-02-29", "2026-13-01", "2026-04-31", "2026-1-01"])(

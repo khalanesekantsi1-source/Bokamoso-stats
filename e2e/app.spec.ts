@@ -11,6 +11,7 @@ test("navigation, local team management and privacy page work", async ({ page })
   await expect(page.getByRole("button", { name: "Change history" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Teams", exact: true }).click();
+  await expect(page).toHaveTitle("Teams | BOKAMOSO HoopsAnalytics");
   await page.getByRole("textbox", { name: "Team name" }).fill("QA Falcons");
   await page.getByRole("button", { name: "Add team" }).click();
   await expect(page.getByRole("heading", { name: "QA Falcons" })).toBeVisible();
@@ -62,6 +63,49 @@ test("records a match between two outside opponents", async ({ page }) => {
   await page.getByRole("button", { name: "Record game", exact: true }).click();
   await expect(page.getByText("International Select")).toBeVisible();
   await expect(page.getByText("Bokamoso U18")).toBeVisible();
+});
+
+test("labels a game explicitly marked as a forfeit", async ({ page }) => {
+  await page.getByRole("button", { name: "Games", exact: true }).click();
+  await page.getByRole("button", { name: "Record a game" }).click();
+  await page.getByRole("textbox", { name: "Home opponent name" }).fill("Pelo");
+  await page.getByRole("textbox", { name: "Away opponent name" }).fill("Titans");
+  await page.getByRole("spinbutton", { name: "Home score" }).fill("0");
+  await page.getByRole("spinbutton", { name: "Away score" }).fill("20");
+  await page.getByLabel("Mark this game as a forfeit").check();
+  await page.getByRole("button", { name: "Record game", exact: true }).click();
+  await expect(page.getByText("FORFEIT", { exact: true })).toHaveCount(2);
+  await expect(page.getByText("No player stats", { exact: true })).toBeVisible();
+});
+
+test("delete buttons require confirmation before removing records", async ({ page }) => {
+  await page.getByRole("button", { name: "Teams", exact: true }).click();
+  await page.getByRole("textbox", { name: "Team name" }).fill("QA Falcons");
+  await page.getByRole("button", { name: "Add team" }).click();
+
+  await page.getByRole("button", { name: "Players", exact: true }).click();
+  await page.getByRole("textbox", { name: "Player name" }).fill("Jordan Lee");
+  await page.getByRole("button", { name: "Add player" }).click();
+
+  await page.getByRole("button", { name: "Games", exact: true }).click();
+  await page.getByRole("button", { name: "Record a game" }).click();
+  await page.getByRole("textbox", { name: "Away opponent name" }).fill("Rival team");
+  await page.getByRole("button", { name: "Record game", exact: true }).click();
+
+  for (const [pageName, buttonName, expectedPrompt, retainedText] of [
+    ["Games", "Delete Game 1", "Delete Game 1", "Game 1"],
+    ["Players", "Delete Jordan Lee", "Delete Jordan Lee", "Jordan Lee"],
+    ["Teams", "Delete QA Falcons", "Delete QA Falcons", "QA Falcons"],
+  ]) {
+    await page.getByRole("button", { name: new RegExp(`^${pageName}`) }).click();
+    const dialogPromise = page.waitForEvent("dialog");
+    const clickPromise = page.getByRole("button", { name: buttonName }).click();
+    const dialog = await dialogPromise;
+    expect(dialog.message()).toContain(expectedPrompt);
+    await dialog.dismiss();
+    await clickPromise;
+    await expect(page.getByText(retainedText, { exact: true }).first()).toBeVisible();
+  }
 });
 
 test("adds player stats to a game after recording it", async ({ page }) => {

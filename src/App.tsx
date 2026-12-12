@@ -6,7 +6,7 @@ import {
   supabase,
 } from "./lib/supabase";
 import { readLocalData, updateLocalData } from "./lib/local-store";
-import { calculatePlayerTotals, calculateStandings, describeMvpRankChange } from "./lib/stats";
+import { calculatePlayerTotals, calculateScoringLeaders, calculateStandings, describeMvpRankChange } from "./lib/stats";
 import { matchSchema, playerSchema, teamSchema } from "./lib/forms";
 import {
   STAT_FIELDS,
@@ -372,12 +372,7 @@ function App() {
     () => playerLeaders.filter((player) => player.mvpGames > 0),
     [playerLeaders],
   );
-  const scoringLeaders = useMemo(
-    () => playerLeaders
-      .filter((player) => player.pointsGames > 0)
-      .sort((a, b) => b.points - a.points || a.player_name.localeCompare(b.player_name)),
-    [playerLeaders],
-  );
+  const scoringLeaders = useMemo(() => calculateScoringLeaders(matches), [matches]);
 
   useEffect(() => {
     const currentRanks = mvpLeaders;
@@ -428,6 +423,10 @@ function App() {
     ? pageItems
     : pageItems.filter((item) => item.id !== "audit");
   const pageTitle = visiblePageItems.find((item) => item.id === page)?.label ?? "Overview";
+
+  useEffect(() => {
+    document.title = page === "overview" ? brandTitle : `${pageTitle} | ${brandTitle}`;
+  }, [brandTitle, page, pageTitle]);
 
   useEffect(() => {
     if ((!isAdmin || !isSupabaseConfigured) && page === "audit") {
@@ -575,7 +574,7 @@ function App() {
                 />
               )}
               {page === "privacy" && <PrivacyPage />}
-              {page === "audit" && isAdmin && isSupabaseConfigured && <AuditPage />}
+              {page === "audit" && isAdmin && isSupabaseConfigured && <AuditPage onRefresh={refreshData} onNotice={setNotice} />}
             </>
           )}
         </div>
@@ -911,7 +910,10 @@ function GameScore({ match, teamById }: { match: Match; teamById: Map<string, Te
           <b>{match.score_b}</b>
         </div>
       </div>
-      <div className="game-footer"><span className="final-pill">FINAL</span><span>{match.box_scores.length} player lines</span></div>
+      <div className="game-footer">
+        <span className={`final-pill${match.is_forfeit ? " forfeit-pill" : ""}`}>{match.is_forfeit ? "FORFEIT" : "FINAL"}</span>
+        <span>{match.box_scores.length} player lines</span>
+      </div>
     </div>
   );
 }
@@ -1303,6 +1305,7 @@ function MatchesPage({ teams, players, matches, teamById, isAdmin, onRefresh, on
   const [opponentBName, setOpponentBName] = useState("");
   const [scoreA, setScoreA] = useState("0");
   const [scoreB, setScoreB] = useState("0");
+  const [isForfeit, setIsForfeit] = useState(false);
   const [boxEntries, setBoxEntries] = useState<Record<string, BoxScoreDraft>>({});
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -1318,6 +1321,7 @@ function MatchesPage({ teams, players, matches, teamById, isAdmin, onRefresh, on
     setDate(new Date().toISOString().slice(0, 10));
     setScoreA("0");
     setScoreB("0");
+    setIsForfeit(false);
     setSideAType(teams[0] ? "team" : "opponent");
     setSideBType(teams[1] ? "team" : "opponent");
     setTeamAId(teams[0]?.id ?? "");
@@ -1335,6 +1339,7 @@ function MatchesPage({ teams, players, matches, teamById, isAdmin, onRefresh, on
     setDate(new Date().toISOString().slice(0, 10));
     setScoreA("0");
     setScoreB("0");
+    setIsForfeit(false);
     setSideAType(teams[0] ? "team" : "opponent");
     setSideBType(teams[1] ? "team" : "opponent");
     setTeamAId(teams[0]?.id ?? "");
@@ -1358,6 +1363,7 @@ function MatchesPage({ teams, players, matches, teamById, isAdmin, onRefresh, on
     setOpponentBName(match.opponent_b_name ?? "");
     setScoreA(String(match.score_a));
     setScoreB(String(match.score_b));
+    setIsForfeit(Boolean(match.is_forfeit));
     setBoxEntries(Object.fromEntries(match.box_scores.map((line) => [line.player_id, boxScoreToDraft(line)])));
     setError("");
     setFormOpen(true);
@@ -1400,6 +1406,7 @@ function MatchesPage({ teams, players, matches, teamById, isAdmin, onRefresh, on
           ? teams.find((team) => team.id === teamBId)?.name ?? null
           : opponentBName.trim() || null,
         score_b: Number(scoreB),
+        is_forfeit: isForfeit,
       });
       const fullPayload = { ...payload, box_scores: boxScores };
       if (supabase) {
@@ -1528,6 +1535,11 @@ function MatchesPage({ teams, players, matches, teamById, isAdmin, onRefresh, on
                 </div>
               </div>
 
+              <label className="forfeit-option">
+                <input type="checkbox" checked={isForfeit} onChange={(event) => setIsForfeit(event.target.checked)} />
+                Mark this game as a forfeit
+              </label>
+
               <div className="box-score-heading"><div><h3>Player box scores</h3><p>Enter stats for players who appeared. Type NA when a stat was not recorded; it is excluded from totals and MVP calculations.</p></div><span className="stat-hint">PTS · REB · AST · STL · BLK · TOV · PF · FGM · FGA · FTM · FTA</span></div>
               {activePlayers.length === 0 ? (
                 <div className="inline-hint">No players are assigned to these teams yet. You can save the score now and add box scores later by editing the game.</div>
@@ -1573,7 +1585,7 @@ function MatchesPage({ teams, players, matches, teamById, isAdmin, onRefresh, on
                 <div className="match-card-top"><span className="game-round">{match.week}</span><span className="game-date">{formatDate(match.match_date)}</span>{isAdmin && <div className="match-card-actions"><button className="icon-button" aria-label={`Edit ${match.week}`} onClick={() => openEditMatch(match)}>✎</button><button className="icon-button danger" aria-label={`Delete ${match.week}`} onClick={() => void deleteMatch(match)}>×</button></div>}</div>
                 <GameScore match={match} teamById={teamById} />
                 <div className="match-card-bottom">
-                  <span className="final-pill">FINAL</span>
+                  <span className={`final-pill${match.is_forfeit ? " forfeit-pill" : ""}`}>{match.is_forfeit ? "FORFEIT" : "FINAL"}</span>
                   <span>{match.box_scores.length === 0
                     ? "No player stats"
                     : `${match.box_scores.length} player ${match.box_scores.length === 1 ? "line" : "lines"}`}</span>
@@ -1623,14 +1635,22 @@ type AuditEntry = {
   new_data: unknown;
 };
 
-function AuditPage() {
+function AuditPage({ onRefresh, onNotice }: {
+  onRefresh: () => Promise<boolean>;
+  onNotice: (message: string) => void;
+}) {
   const [entries, setEntries] = useState<AuditEntry[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [actionMessage, setActionMessage] = useState("");
+  const [restoringId, setRestoringId] = useState<number | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     let active = true;
     async function loadAuditEntries() {
+      setLoading(true);
+      setError("");
       if (!supabase) {
         setError("Change history is available only when Supabase is configured.");
         setLoading(false);
@@ -1639,7 +1659,7 @@ function AuditPage() {
       const { data, error: queryError } = await supabase
         .from("audit_log")
         .select("id, table_name, record_id, operation, changed_by, changed_at, old_data, new_data")
-        .order("changed_at", { ascending: false })
+        .order("id", { ascending: false })
         .limit(100);
       if (!active) return;
       if (queryError) {
@@ -1653,14 +1673,55 @@ function AuditPage() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [refreshKey]);
+
+  async function restoreEntry(entry: AuditEntry) {
+    const action = entry.operation === "INSERT"
+      ? "Undo this addition"
+      : entry.operation === "UPDATE"
+        ? "Restore the previous values"
+        : "Restore this deleted record";
+    const cascadeWarning = entry.table_name === "teams" && entry.operation !== "UPDATE"
+      ? " Related players may also be removed or need to be restored separately."
+      : "";
+    if (!window.confirm(`${action} for ${entry.table_name} record ${entry.record_id}?${cascadeWarning}`)) return;
+    if (!supabase) {
+      setActionMessage("Restore is available only when Supabase is configured.");
+      return;
+    }
+
+    setRestoringId(entry.id);
+    setActionMessage("");
+    try {
+      const { error: restoreError } = await supabase.rpc("restore_audit_entry", { p_audit_id: entry.id });
+      if (restoreError) throw restoreError;
+      onNotice("Change restored.");
+      setRefreshKey((current) => current + 1);
+      await onRefresh();
+    } catch (restoreError) {
+      setActionMessage(`Could not restore change: ${getErrorMessage(restoreError)}`);
+    } finally {
+      setRestoringId(null);
+    }
+  }
+
+  const latestEntryIds = new Set<number>();
+  const seenRecords = new Set<string>();
+  for (const entry of entries) {
+    const key = `${entry.table_name}:${entry.record_id}`;
+    if (!seenRecords.has(key)) {
+      seenRecords.add(key);
+      latestEntryIds.add(entry.id);
+    }
+  }
 
   return (
     <>
       <PageIntro eyebrow="ADMINISTRATION" title="Change history" subtitle="Recent additions, edits and removals are recorded by the database." />
       {error && <div className="error-banner" role="alert">{error}</div>}
+      {actionMessage && <div className={actionMessage.startsWith("Could not") ? "error-banner" : "toast"} role={actionMessage.startsWith("Could not") ? "alert" : "status"}>{actionMessage}</div>}
       <section className="panel audit-panel">
-        <div className="section-heading"><div><h2>Latest changes</h2><p>Showing up to 100 changes. Entries are read-only.</p></div></div>
+        <div className="section-heading"><div><h2>Latest changes</h2><p>Undo or restore the latest change to a team, player or game.</p></div></div>
         {loading ? (
           <div className="loading-state"><span className="spinner" /> Loading change history…</div>
         ) : entries.length === 0 && !error ? (
@@ -1681,6 +1742,23 @@ function AuditPage() {
                     <div><strong>After</strong><pre>{entry.new_data === null ? "—" : JSON.stringify(entry.new_data, null, 2)}</pre></div>
                   </div>
                 </details>
+                {latestEntryIds.has(entry.id) ? (
+                  <button
+                    className="button button-small button-outline audit-restore"
+                    disabled={restoringId !== null}
+                    onClick={() => void restoreEntry(entry)}
+                  >
+                    {restoringId === entry.id
+                      ? "Restoring…"
+                      : entry.operation === "DELETE"
+                        ? "Restore deleted record"
+                        : entry.operation === "INSERT"
+                          ? "Undo addition"
+                          : "Restore previous version"}
+                  </button>
+                ) : (
+                  <small className="audit-older-note">Restore the newer change for this record first.</small>
+                )}
               </article>
             ))}
           </div>

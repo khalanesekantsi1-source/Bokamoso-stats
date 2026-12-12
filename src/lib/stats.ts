@@ -122,6 +122,12 @@ export function calculatePlayerTotals(matches: Match[]): PlayerTotals[] {
     );
 }
 
+export function calculateScoringLeaders(matches: Match[]): PlayerTotals[] {
+    return calculatePlayerTotals(matches)
+      .filter((player) => player.pointsGames > 0)
+      .sort((a, b) => b.points - a.points || a.player_name.localeCompare(b.player_name));
+}
+
 function getMissedShots(made: number | null | undefined, attempted: number | null | undefined): number {
   if (
     typeof made !== "number" ||

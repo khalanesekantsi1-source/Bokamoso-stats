@@ -38,6 +38,7 @@ export const matchSchema = z.object({
   opponent_b_name: z.string().trim().max(80).nullable(),
   score_a: z.number().int().min(0).max(500),
   score_b: z.number().int().min(0).max(500),
+  is_forfeit: z.boolean().default(false),
 }).refine(
   (value) => Boolean(value.team_a_id || value.opponent_a_name),
   "Enter a name for the home opponent",

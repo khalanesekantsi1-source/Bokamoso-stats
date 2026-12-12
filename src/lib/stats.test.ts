@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { average, calculatePlayerTotals, calculateStandings, describeMvpRankChange, safePercent } from "./stats";
+import { average, calculatePlayerTotals, calculateScoringLeaders, calculateStandings, describeMvpRankChange, safePercent } from "./stats";
 import type { Match, PlayerTotals, Team } from "../types";
 
 const teams: Team[] = [
@@ -71,6 +71,38 @@ describe("calculatePlayerTotals", () => {
       created_at: "",
     }];
     expect(calculatePlayerTotals(matches)[0]).toMatchObject({ player_id: "p1", games: 1, points: 20, assists: 4 });
+  });
+
+  it("aggregates season scoring across game entries for the same player", () => {
+    const matches: Match[] = [
+      {
+        id: "m1", week: "1", match_date: "2026-01-01",
+        team_a_id: "a", score_a: 75, team_b_id: "b", score_b: 60,
+        box_scores: [{
+          player_id: "p1", player_name: "A Player", team_id: "a",
+          points: 18, rebounds: 0, assists: 0, steals: 0, blocks: 0, turnovers: 0, fouls: 0,
+        }],
+        created_at: "",
+      },
+      {
+        id: "m2", week: "2", match_date: "2026-01-02",
+        team_a_id: "a", score_a: 75, team_b_id: "b", score_b: 60,
+        box_scores: [
+          {
+            player_id: "p1", player_name: "A Player", team_id: "a",
+            points: 20, rebounds: 0, assists: 0, steals: 0, blocks: 0, turnovers: 0, fouls: 0,
+          },
+          {
+            player_id: "p2", player_name: "Another Player", team_id: "b",
+            points: 30, rebounds: 0, assists: 0, steals: 0, blocks: 0, turnovers: 0, fouls: 0,
+          },
+        ],
+        created_at: "",
+      },
+    ];
+
+    expect(calculateScoringLeaders(matches).map(({ player_id, points, games }) => [player_id, points, games]))
+      .toEqual([["p1", 38, 2], ["p2", 30, 1]]);
   });
 
   it("ranks overall per-game MVP PTS above points-only scoring", () => {

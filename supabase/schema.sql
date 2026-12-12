@@ -101,9 +101,11 @@ CREATE TABLE IF NOT EXISTS public.matches (
     opponent_b_name TEXT,
     score_b INTEGER NOT NULL DEFAULT 0,
     box_scores JSONB NOT NULL DEFAULT '[]'::jsonb,
+    is_forfeit BOOLEAN NOT NULL DEFAULT false,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ALTER TABLE public.matches ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE public.matches ADD COLUMN IF NOT EXISTS is_forfeit BOOLEAN NOT NULL DEFAULT false;
 ALTER TABLE public.matches DROP CONSTRAINT IF EXISTS matches_week_valid;
 ALTER TABLE public.matches ADD CONSTRAINT matches_week_valid
     CHECK (LENGTH(BTRIM(week)) BETWEEN 1 AND 40) NOT VALID;
@@ -348,6 +350,164 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.notify_public_data_change() FROM PUBLIC;
 
+CREATE OR REPLACE FUNCTION public.restore_audit_entry(p_audit_id BIGINT)
+RETURNS TEXT
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+    entry public.audit_log%ROWTYPE;
+    latest_id BIGINT;
+    affected_rows INTEGER;
+BEGIN
+    IF NOT public.is_admin() THEN
+        RAISE EXCEPTION 'Administrator access is required';
+    END IF;
+
+    SELECT * INTO entry
+    FROM public.audit_log
+    WHERE id = p_audit_id;
+    IF NOT FOUND OR entry.table_name NOT IN ('teams', 'players', 'matches') THEN
+        RAISE EXCEPTION 'This history entry cannot be restored';
+    END IF;
+    IF COALESCE(entry.old_data ->> 'id', entry.new_data ->> 'id') IS DISTINCT FROM entry.record_id THEN
+        RAISE EXCEPTION 'The history entry does not match its record';
+    END IF;
+
+    IF entry.operation <> 'DELETE' THEN
+        IF entry.table_name = 'teams' THEN
+            PERFORM 1 FROM public.teams WHERE id = entry.record_id FOR UPDATE;
+        ELSIF entry.table_name = 'players' THEN
+            PERFORM 1 FROM public.players WHERE id = entry.record_id FOR UPDATE;
+        ELSE
+            PERFORM 1 FROM public.matches WHERE id = entry.record_id FOR UPDATE;
+        END IF;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'The record no longer exists';
+        END IF;
+    END IF;
+
+    SELECT MAX(id) INTO latest_id
+    FROM public.audit_log
+    WHERE table_name = entry.table_name AND record_id = entry.record_id;
+    IF latest_id IS DISTINCT FROM entry.id THEN
+        RAISE EXCEPTION 'A newer change exists for this record; restore the latest change first';
+    END IF;
+
+    IF entry.operation = 'INSERT' THEN
+        IF entry.table_name = 'teams' THEN
+            DELETE FROM public.teams WHERE id = entry.record_id;
+        ELSIF entry.table_name = 'players' THEN
+            DELETE FROM public.players WHERE id = entry.record_id;
+        ELSE
+            DELETE FROM public.matches WHERE id = entry.record_id;
+        END IF;
+        GET DIAGNOSTICS affected_rows = ROW_COUNT;
+        IF affected_rows <> 1 THEN
+            RAISE EXCEPTION 'The record no longer exists';
+        END IF;
+        RETURN 'The added record was removed';
+    ELSIF entry.operation = 'UPDATE' THEN
+        IF entry.old_data IS NULL THEN
+            RAISE EXCEPTION 'The previous record values are unavailable';
+        END IF;
+        IF entry.table_name = 'teams' THEN
+            UPDATE public.teams SET
+                name = entry.old_data ->> 'name',
+                logo = entry.old_data ->> 'logo',
+                sort_order = (entry.old_data ->> 'sort_order')::INTEGER
+            WHERE id = entry.record_id;
+        ELSIF entry.table_name = 'players' THEN
+            UPDATE public.players SET
+                team_id = entry.old_data ->> 'team_id',
+                name = entry.old_data ->> 'name',
+                jersey = (entry.old_data ->> 'jersey')::INTEGER,
+                position = entry.old_data ->> 'position',
+                photo = entry.old_data ->> 'photo',
+                privacy_name_hidden = COALESCE((entry.old_data ->> 'privacy_name_hidden')::BOOLEAN, false),
+                privacy_photo_hidden = COALESCE((entry.old_data ->> 'privacy_photo_hidden')::BOOLEAN, false)
+            WHERE id = entry.record_id;
+        ELSE
+            UPDATE public.matches SET
+                week = entry.old_data ->> 'week',
+                match_date = entry.old_data ->> 'match_date',
+                team_a_id = entry.old_data ->> 'team_a_id',
+                opponent_a_name = entry.old_data ->> 'opponent_a_name',
+                score_a = (entry.old_data ->> 'score_a')::INTEGER,
+                team_b_id = entry.old_data ->> 'team_b_id',
+                opponent_b_name = entry.old_data ->> 'opponent_b_name',
+                score_b = (entry.old_data ->> 'score_b')::INTEGER,
+                box_scores = COALESCE(entry.old_data -> 'box_scores', '[]'::JSONB),
+                is_forfeit = COALESCE((entry.old_data ->> 'is_forfeit')::BOOLEAN, false)
+            WHERE id = entry.record_id;
+        END IF;
+        GET DIAGNOSTICS affected_rows = ROW_COUNT;
+        IF affected_rows <> 1 THEN
+            RAISE EXCEPTION 'The record no longer exists';
+        END IF;
+        RETURN 'The previous record values were restored';
+    ELSIF entry.operation = 'DELETE' THEN
+        IF entry.old_data IS NULL THEN
+            RAISE EXCEPTION 'The deleted record values are unavailable';
+        END IF;
+        IF entry.table_name = 'teams' THEN
+            INSERT INTO public.teams (id, name, logo, sort_order, created_at, version)
+            VALUES (
+                entry.record_id,
+                entry.old_data ->> 'name',
+                entry.old_data ->> 'logo',
+                (entry.old_data ->> 'sort_order')::INTEGER,
+                COALESCE((entry.old_data ->> 'created_at')::TIMESTAMPTZ, NOW()),
+                COALESCE((entry.old_data ->> 'version')::INTEGER, 1)
+            );
+        ELSIF entry.table_name = 'players' THEN
+            INSERT INTO public.players (
+                id, team_id, name, jersey, position, photo, created_at, version,
+                privacy_name_hidden, privacy_photo_hidden
+            )
+            VALUES (
+                entry.record_id,
+                entry.old_data ->> 'team_id',
+                entry.old_data ->> 'name',
+                (entry.old_data ->> 'jersey')::INTEGER,
+                entry.old_data ->> 'position',
+                entry.old_data ->> 'photo',
+                COALESCE((entry.old_data ->> 'created_at')::TIMESTAMPTZ, NOW()),
+                COALESCE((entry.old_data ->> 'version')::INTEGER, 1),
+                COALESCE((entry.old_data ->> 'privacy_name_hidden')::BOOLEAN, false),
+                COALESCE((entry.old_data ->> 'privacy_photo_hidden')::BOOLEAN, false)
+            );
+        ELSE
+            INSERT INTO public.matches (
+                id, week, match_date, team_a_id, opponent_a_name, score_a,
+                team_b_id, opponent_b_name, score_b, box_scores, is_forfeit, created_at, version
+            )
+            VALUES (
+                entry.record_id,
+                entry.old_data ->> 'week',
+                entry.old_data ->> 'match_date',
+                entry.old_data ->> 'team_a_id',
+                entry.old_data ->> 'opponent_a_name',
+                (entry.old_data ->> 'score_a')::INTEGER,
+                entry.old_data ->> 'team_b_id',
+                entry.old_data ->> 'opponent_b_name',
+                (entry.old_data ->> 'score_b')::INTEGER,
+                COALESCE(entry.old_data -> 'box_scores', '[]'::JSONB),
+                COALESCE((entry.old_data ->> 'is_forfeit')::BOOLEAN, false),
+                COALESCE((entry.old_data ->> 'created_at')::TIMESTAMPTZ, NOW()),
+                COALESCE((entry.old_data ->> 'version')::INTEGER, 1)
+            );
+        END IF;
+        RETURN 'The deleted record was restored';
+    END IF;
+
+    RAISE EXCEPTION 'This history operation cannot be restored';
+END;
+$$;
+REVOKE ALL ON FUNCTION public.restore_audit_entry(BIGINT) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.restore_audit_entry(BIGINT) TO authenticated;
+
 DROP TRIGGER IF EXISTS audit_program_settings_changes ON public.program_settings;
 CREATE TRIGGER audit_program_settings_changes
     AFTER INSERT OR UPDATE OR DELETE ON public.program_settings
@@ -481,7 +641,8 @@ SELECT
         ),
         '[]'::jsonb
     ) AS box_scores,
-    matches.created_at
+    matches.created_at,
+    matches.is_forfeit
 FROM public.matches AS matches;
 
 -- Raw identities and match snapshots are readable only by admins. The views above

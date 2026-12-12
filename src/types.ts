@@ -57,6 +57,7 @@ export type Match = {
   opponent_b_name?: string | null;
   score_b: number;
   box_scores: BoxScore[];
+  is_forfeit?: boolean;
   version?: number;
   created_at: string;
 };
