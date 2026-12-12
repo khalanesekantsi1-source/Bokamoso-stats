@@ -349,13 +349,21 @@ function App() {
 
       <main className="main-area">
         <header className="topbar">
-          <img className="mobile-brand-logo" src="/favicon.svg" alt="" />
+          <img className="mobile-brand-logo" src="/bokamoso-basketball.png" alt="" />
           <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>{pageTitle}</strong></div>
           <div className="topbar-right">
             <span className="connection-state">
               <span className={`status-dot ${isSupabaseConfigured ? "connected" : ""}`} />
               {isSupabaseConfigured ? "Supabase ready" : "Local demo"}
             </span>
+            {!isAdmin && (
+              <a
+                className="button button-small button-outline"
+                href={isSupabaseConfigured ? "#admin-sign-in" : "#local-demo-setup"}
+              >
+                {isSupabaseConfigured ? "Admin sign in" : "Set up admin sign-in"}
+              </a>
+            )}
             {isSupabaseConfigured && (
               isAdmin
                 ? <button className="text-button" onClick={() => void signOut()}>Sign out</button>
@@ -461,14 +469,14 @@ type SetupBannerProps = {
 
 function SetupBanner(props: SetupBannerProps = {}) {
   return (
-    <div className="setup-banner">
+    <div id={props.auth ? "admin-sign-in" : "local-demo-setup"} className="setup-banner">
       <span className="setup-icon">!</span>
       <div>
         <strong>{props.auth ? "Administrator sign-in required" : "Local demo mode"}</strong>
         <p>
           {props.auth
             ? "Public visitors can view results. Sign in with an administrator account to edit records."
-            : "Teams, players, games, and individual player stats are saved in this browser. To share them across devices, add the Supabase environment variables."}
+            : "Teams and stats are saved only in this browser. Production sign-in and shared data require VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Vercel, followed by a new deployment."}
         </p>
         {props.auth && props.onSubmit && (
           <form className="auth-form" onSubmit={props.onSubmit}>
