@@ -27,6 +27,15 @@ CREATE TABLE IF NOT EXISTS public.audit_log (
 );
 CREATE INDEX IF NOT EXISTS idx_audit_log_changed_at ON public.audit_log(changed_at DESC);
 
+-- A minimal public event feed lets read-only clients refresh without exposing
+-- private player records or match payloads through Realtime.
+CREATE TABLE IF NOT EXISTS public.public_updates (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    table_name TEXT NOT NULL CHECK (table_name IN ('teams', 'players', 'matches')),
+    operation TEXT NOT NULL CHECK (operation IN ('INSERT', 'UPDATE', 'DELETE')),
+    changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 INSERT INTO public.program_settings (id, brand_title)
 VALUES ('default', 'BOKAMOSO HoopsAnalytics')
 ON CONFLICT (id) DO NOTHING;
@@ -245,6 +254,7 @@ ALTER TABLE public.players ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.matches ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.admin_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_log ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.public_updates ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE public.players
     ADD COLUMN IF NOT EXISTS privacy_name_hidden BOOLEAN NOT NULL DEFAULT false,
@@ -320,6 +330,24 @@ BEGIN
 END;
 $$;
 
+CREATE OR REPLACE FUNCTION public.notify_public_data_change()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+    INSERT INTO public.public_updates(table_name, operation)
+    VALUES (TG_TABLE_NAME, TG_OP);
+
+    IF TG_OP = 'DELETE' THEN
+        RETURN OLD;
+    END IF;
+    RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.notify_public_data_change() FROM PUBLIC;
+
 DROP TRIGGER IF EXISTS audit_program_settings_changes ON public.program_settings;
 CREATE TRIGGER audit_program_settings_changes
     AFTER INSERT OR UPDATE OR DELETE ON public.program_settings
@@ -336,6 +364,18 @@ DROP TRIGGER IF EXISTS audit_match_changes ON public.matches;
 CREATE TRIGGER audit_match_changes
     AFTER INSERT OR UPDATE OR DELETE ON public.matches
     FOR EACH ROW EXECUTE FUNCTION public.log_record_change();
+DROP TRIGGER IF EXISTS notify_team_changes ON public.teams;
+CREATE TRIGGER notify_team_changes
+    AFTER INSERT OR UPDATE OR DELETE ON public.teams
+    FOR EACH ROW EXECUTE FUNCTION public.notify_public_data_change();
+DROP TRIGGER IF EXISTS notify_player_changes ON public.players;
+CREATE TRIGGER notify_player_changes
+    AFTER INSERT OR UPDATE OR DELETE ON public.players
+    FOR EACH ROW EXECUTE FUNCTION public.notify_public_data_change();
+DROP TRIGGER IF EXISTS notify_match_changes ON public.matches;
+CREATE TRIGGER notify_match_changes
+    AFTER INSERT OR UPDATE OR DELETE ON public.matches
+    FOR EACH ROW EXECUTE FUNCTION public.notify_public_data_change();
 
 REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
@@ -369,6 +409,11 @@ CREATE POLICY "Admins read audit log" ON public.audit_log
     FOR SELECT USING (public.is_admin());
 REVOKE ALL ON public.audit_log FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON public.audit_log TO authenticated;
+REVOKE ALL ON public.public_updates FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON public.public_updates TO anon, authenticated;
+DROP POLICY IF EXISTS "Public read update events" ON public.public_updates;
+CREATE POLICY "Public read update events" ON public.public_updates
+    FOR SELECT USING (true);
 
 -- Public views retain public stats while applying player privacy settings in the database.
 CREATE OR REPLACE VIEW public.public_players
@@ -454,7 +499,7 @@ DO $$
 DECLARE
     table_name TEXT;
 BEGIN
-    FOREACH table_name IN ARRAY ARRAY['program_settings', 'teams', 'players', 'matches']
+    FOREACH table_name IN ARRAY ARRAY['program_settings', 'teams', 'players', 'matches', 'public_updates']
     LOOP
         IF NOT EXISTS (
             SELECT 1

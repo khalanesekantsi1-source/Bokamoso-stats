@@ -33,6 +33,12 @@ devices.
 
 Configure login rate limits and JWT/session lifetime under Supabase **Authentication** settings before launch. The app uses Supabase Auth sessions and its server-side rate limiting; project-level values are not stored in this repository. Set a strong unique password, enable email verification, and remove administrator UUIDs from `admin_users` when access should end.
 
+Password-reset email limits are enforced by Supabase Auth, not by this site. If reset emails are rate-limited, wait for the cooldown and configure a production SMTP provider and appropriate Auth email rate limits in the Supabase dashboard; repeatedly requesting resets will not bypass the limit.
+
+## Live updates and reader capacity
+
+The public dashboard refreshes when an administrator changes teams, players, game scores, or box scores. It shows an in-page update notice and announces MVP ladder movement while the site is open. The public Realtime event feed contains only the changed table and operation, not player or match data; apply the latest `supabase/schema.sql` for this feed. Vercel serves the static site, while Supabase serves shared data and live events. Before launch, confirm the Supabase project's Realtime concurrent-connection quota and database capacity cover at least 100 simultaneous readers; actual capacity depends on the selected Supabase plan and workload.
+
 Player box-score fields accept non-negative whole numbers or `NA` when a stat was not
 recorded. Unavailable stats are excluded from totals and MVP impact calculations rather than
 counted as zero. The dashboard shows scoring leaders separately from the all-around MVP and
