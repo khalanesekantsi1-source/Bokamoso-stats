@@ -577,6 +577,13 @@ function App() {
               {page === "audit" && isAdmin && isSupabaseConfigured && <AuditPage onRefresh={refreshData} onNotice={setNotice} />}
             </>
           )}
+          <footer className="page-footer">
+            <span>{brandTitle}</span>
+            <span>Created by Sekantsi Khalane</span>
+            <a href="tel:62066874">Contact: 62066874</a>
+            {page === "overview" && <span>Made for the love of the game · {matches.length} games logged</span>}
+            <button className="text-button" onClick={() => setPage("privacy")}>Privacy</button>
+          </footer>
         </div>
       </main>
     </div>
@@ -837,11 +844,6 @@ function OverviewPage({
         )}
       </section>
 
-      <footer className="page-footer">
-        <span>{brandTitle}</span>
-        <span>Made for the love of the game <b>·</b> {matches.length} games logged</span>
-        <button className="text-button" onClick={() => onNavigate("privacy")}>Privacy</button>
-      </footer>
     </>
   );
 }

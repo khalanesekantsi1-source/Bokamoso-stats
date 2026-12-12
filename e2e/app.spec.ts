@@ -8,9 +8,12 @@ test.beforeEach(async ({ page }) => {
 
 test("navigation, local team management and privacy page work", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "BOKAMOSO HoopsAnalytics" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Contact: 62066874" })).toHaveAttribute("href", "tel:62066874");
+  await expect(page.getByText("Created by Sekantsi Khalane")).toBeVisible();
   await expect(page.getByRole("button", { name: "Change history" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Teams", exact: true }).click();
+  await expect(page.getByRole("link", { name: "Contact: 62066874" })).toBeVisible();
   await expect(page).toHaveTitle("Teams | BOKAMOSO HoopsAnalytics");
   await page.getByRole("textbox", { name: "Team name" }).fill("QA Falcons");
   await page.getByRole("button", { name: "Add team" }).click();
