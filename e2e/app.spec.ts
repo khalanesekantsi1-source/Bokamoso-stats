@@ -39,6 +39,48 @@ test("leaderboard links show more and the newsroom is publicly browsable", async
   await expect(page.getByRole("button", { name: "Share post" })).toHaveCount(0);
 });
 
+test("PWA manifest exposes install metadata and icons", async ({ page }) => {
+  const manifestResponse = await page.request.get("/manifest.webmanifest");
+  expect(manifestResponse.ok()).toBeTruthy();
+  const manifest = await manifestResponse.json();
+  expect(manifest.name).toBe("BOKAMOSO HoopsAnalytics");
+  expect(manifest.display).toBe("standalone");
+  expect(manifest.icons).toEqual(expect.arrayContaining([
+    expect.objectContaining({ src: "/pwa-192.png", sizes: "192x192" }),
+    expect.objectContaining({ src: "/pwa-512.png", sizes: "512x512" }),
+  ]));
+
+  for (const icon of manifest.icons) {
+    const response = await page.request.get(icon.src);
+    expect(response.ok()).toBeTruthy();
+  }
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute("href", "/manifest.webmanifest");
+});
+
+test("production PWA caches the app shell for offline reopening", async ({ page, context }) => {
+  test.skip(process.env.PLAYWRIGHT_PREVIEW !== "true");
+
+  await expect.poll(() =>
+    page.evaluate(() => navigator.serviceWorker.controller?.scriptURL ?? ""),
+  ).toContain("/service-worker.js");
+  const cachedAssets = await page.evaluate(async () => {
+    const cache = await caches.open("bokamoso-app-shell-v1");
+    const keys = await cache.keys();
+    return await Promise.all(keys.map(async (request) => ({
+      path: new URL(request.url).pathname,
+      match: Boolean(await cache.match(request)),
+    })));
+  });
+  expect(cachedAssets.some(({ path }) => path.endsWith(".js"))).toBeTruthy();
+  expect(cachedAssets.some(({ path }) => path.endsWith(".css"))).toBeTruthy();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "BOKAMOSO HoopsAnalytics" })).toBeVisible();
+  await expect.poll(() =>
+    page.locator(".brand-logo").evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0),
+  ).toBe(true);
+});
+
 test("MVP and scoring panels include ten candidates while the First Team stays at five", async ({ page }) => {
   await page.evaluate(() => {
     const team = { id: "team-1", name: "QA Falcons", logo: "", sort_order: 1, created_at: "2026-01-01T00:00:00Z" };

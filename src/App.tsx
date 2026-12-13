@@ -22,6 +22,11 @@ import {
 
 type Page = "overview" | "teams" | "players" | "matches" | "newsroom" | "privacy" | "audit";
 
+type InstallPromptEvent = Event & {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }>;
+};
+
 type NewsPost = {
   id: string;
   description: string;
@@ -210,8 +215,34 @@ function App() {
   const [authPassword, setAuthPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isPasswordRecovery, setIsPasswordRecovery] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const mvpRanksRef = useRef<PlayerTotals[] | null>(null);
   const pendingLiveUpdateRef = useRef(false);
+
+  useEffect(() => {
+    if (!import.meta.env.PROD) return;
+    const handleInstallAvailable = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as InstallPromptEvent);
+    };
+    const handleInstalled = () => setInstallPrompt(null);
+    const registerServiceWorker = () => {
+      if (!("serviceWorker" in navigator)) return;
+      void navigator.serviceWorker.register("/service-worker.js").catch((error: unknown) => {
+        console.error("Service worker registration failed", error);
+      });
+    };
+
+    window.addEventListener("beforeinstallprompt", handleInstallAvailable);
+    window.addEventListener("appinstalled", handleInstalled);
+    window.addEventListener("load", registerServiceWorker);
+    if (document.readyState === "complete") registerServiceWorker();
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handleInstallAvailable);
+      window.removeEventListener("appinstalled", handleInstalled);
+      window.removeEventListener("load", registerServiceWorker);
+    };
+  }, []);
 
   const refreshAdminStatus = useCallback(async () => {
     if (!supabase) {
@@ -316,6 +347,19 @@ function App() {
     await supabase.auth.signOut();
     setIsAdmin(false);
     setNotice("Signed out.");
+  }
+
+  async function installApp() {
+    if (!installPrompt) return;
+    try {
+      await installPrompt.prompt();
+      const { outcome } = await installPrompt.userChoice;
+      if (outcome === "accepted") setNotice("Bokamoso Stats was added to your device.");
+    } catch (error) {
+      setNotice(`Could not open the install prompt: ${getErrorMessage(error)}`);
+    } finally {
+      setInstallPrompt(null);
+    }
   }
 
   const refreshData = useCallback(async (): Promise<boolean> => {
@@ -493,6 +537,11 @@ function App() {
               <span className={`status-dot ${isSupabaseConfigured ? "connected" : ""}`} />
               {isSupabaseConfigured ? "Supabase ready" : "Local demo"}
             </span>
+            {installPrompt && (
+              <button className="button button-small button-outline" onClick={() => void installApp()}>
+                Install app
+              </button>
+            )}
             {!isAdmin && (
               <a
                 className="button button-small button-outline"

@@ -18,6 +18,16 @@ Local demo editing is enabled only on the development server. Production builds 
 Supabase are read-only. Demo data stays in the current browser and does not sync to other
 devices.
 
+## Install on a phone or computer
+
+The deployed site is an installable Progressive Web App (PWA). Open it over HTTPS in a
+supported browser and choose **Install app** or **Add to Home Screen** from the browser menu.
+On iPhone or iPad, open the site in Safari, tap **Share**, then **Add to Home Screen**.
+
+The app shell and static assets are cached for reopening the interface offline after the first
+visit. Tournament data, sign-in, and media uploads still need an internet connection to reach
+Supabase; offline edits are not queued or synchronized.
+
 ## Set up Supabase and the administrator
 
 1. Create a Supabase project. In **SQL Editor**, review and run [`supabase/schema.sql`](./supabase/schema.sql). This also creates privacy-filtered public views, the public newsroom feed and media bucket, and restricts raw player/match reads and writes to administrators. Re-run it when upgrading an existing deployment.
