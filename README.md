@@ -2,8 +2,10 @@
 
 A Vercel-ready basketball tournament dashboard backed by Supabase. It includes team and
 player roster management, game scores, player box scores, standings, and season leaders.
-Games can be recorded between tournament teams, outside clubs, schools, national teams, or
-other international opponents without adding those opponents to the tournament roster.
+The overview features the top ten MVP and scoring candidates, and the public Newsroom shares
+administrator-posted photos and video highlights up to three minutes long. Games can be
+recorded between tournament teams, outside clubs, schools, national teams, or other
+international opponents without adding those opponents to the tournament roster.
 
 ## Run locally
 
@@ -18,7 +20,7 @@ devices.
 
 ## Set up Supabase and the administrator
 
-1. Create a Supabase project. In **SQL Editor**, review and run [`supabase/schema.sql`](./supabase/schema.sql). This also creates privacy-filtered public views and restricts raw player/match reads and all writes. Re-run it when upgrading an existing deployment.
+1. Create a Supabase project. In **SQL Editor**, review and run [`supabase/schema.sql`](./supabase/schema.sql). This also creates privacy-filtered public views, the public newsroom feed and media bucket, and restricts raw player/match reads and writes to administrators. Re-run it when upgrading an existing deployment.
 2. In **Authentication → Users**, create your administrator account and verify its email. Public visitors can sign in only if they already have an account; the app has no public sign-up form.
 3. Copy that user's UUID and, in SQL Editor, run:
 
@@ -37,7 +39,7 @@ Password-reset email limits are enforced by Supabase Auth, not by this site. If 
 
 ## Live updates and reader capacity
 
-The public dashboard refreshes when an administrator changes teams, players, game scores, or box scores. It shows an in-page update notice and announces MVP ladder movement while the site is open. The public Realtime event feed contains only the changed table and operation, not player or match data; apply the latest `supabase/schema.sql` for this feed. Vercel serves the static site, while Supabase serves shared data and live events. Before launch, confirm the Supabase project's Realtime concurrent-connection quota and database capacity cover at least 100 simultaneous readers; actual capacity depends on the selected Supabase plan and workload.
+The public dashboard refreshes when an administrator changes teams, players, game scores, box scores, or newsroom posts. It shows an in-page update notice and announces MVP ladder movement while the site is open. The public Realtime event feed contains only the changed table and operation, not player, match, or post content; apply the latest `supabase/schema.sql` for this feed and newsroom support. Newsroom media is publicly viewable, while only administrators can upload to its storage bucket. Before launch, confirm the Supabase project's Realtime concurrent-connection quota and database capacity cover at least 100 simultaneous readers; actual capacity depends on the selected Supabase plan and workload.
 
 Player box-score fields accept non-negative whole numbers or `NA` when a stat was not
 recorded. Unavailable stats are excluded from totals and MVP PTS calculations rather than

@@ -20,13 +20,23 @@ import {
   type Team,
 } from "./types";
 
-type Page = "overview" | "teams" | "players" | "matches" | "privacy" | "audit";
+type Page = "overview" | "teams" | "players" | "matches" | "newsroom" | "privacy" | "audit";
+
+type NewsPost = {
+  id: string;
+  description: string;
+  media_path: string;
+  media_type: "image" | "video";
+  media_duration_seconds: number | null;
+  created_at: string;
+};
 
 const pageItems: { id: Page; label: string; icon: string }[] = [
   { id: "overview", label: "Overview", icon: "◫" },
   { id: "teams", label: "Teams", icon: "⌂" },
   { id: "players", label: "Players", icon: "◎" },
   { id: "matches", label: "Games", icon: "▣" },
+  { id: "newsroom", label: "Newsroom", icon: "▤" },
   { id: "audit", label: "Change history", icon: "↻" },
 ];
 
@@ -186,6 +196,7 @@ function App() {
   const [teams, setTeams] = useState<Team[]>([]);
   const [players, setPlayers] = useState<Player[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
+  const [newsPosts, setNewsPosts] = useState<NewsPost[]>([]);
   const [brandTitle, setBrandTitle] = useState("BOKAMOSO HoopsAnalytics");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -315,21 +326,24 @@ function App() {
         setTeams(data.teams);
         setPlayers(data.players);
         setMatches(data.matches);
+        setNewsPosts([]);
         setBrandTitle(data.brandTitle);
         return true;
       }
 
-      const [teamResult, playerResult, matchResult, settingsResult] = await Promise.all([
+      const [teamResult, playerResult, matchResult, settingsResult, newsResult] = await Promise.all([
         supabase.from("teams").select("*").order("sort_order").order("name"),
         supabase.from(isAdmin ? "players" : "public_players").select("*").order("name"),
         supabase.from(isAdmin ? "matches" : "public_matches").select("*").order("match_date", { ascending: false }),
         supabase.from("program_settings").select("brand_title").eq("id", "default").maybeSingle(),
+        supabase.from("news_posts").select("*").order("created_at", { ascending: false }),
       ]);
 
       if (teamResult.error) throw teamResult.error;
       if (playerResult.error) throw playerResult.error;
       if (matchResult.error) throw matchResult.error;
       if (settingsResult.error) throw settingsResult.error;
+      if (newsResult.error) throw newsResult.error;
 
       setTeams((teamResult.data ?? []) as Team[]);
       setPlayers((playerResult.data ?? []) as Player[]);
@@ -339,6 +353,7 @@ function App() {
           box_scores: normalizeBoxScores(row.box_scores),
         })),
       );
+      setNewsPosts((newsResult.data ?? []) as NewsPost[]);
       if (settingsResult.data?.brand_title) {
         setBrandTitle(settingsResult.data.brand_title);
       }
@@ -573,6 +588,14 @@ function App() {
                   onNotice={setNotice}
                 />
               )}
+              {page === "newsroom" && (
+                <NewsroomPage
+                  posts={newsPosts}
+                  isAdmin={isAdmin}
+                  onRefresh={refreshData}
+                  onNotice={setNotice}
+                />
+              )}
               {page === "privacy" && <PrivacyPage />}
               {page === "audit" && isAdmin && isSupabaseConfigured && <AuditPage onRefresh={refreshData} onNotice={setNotice} />}
             </>
@@ -682,6 +705,8 @@ function PlayerLeaderPanel({
   players,
   teamById,
   onNavigate,
+  actionLabel = "View players",
+  limit = 10,
 }: {
   title: string;
   subtitle: string;
@@ -691,15 +716,17 @@ function PlayerLeaderPanel({
   players: Player[];
   teamById: Map<string, Team>;
   onNavigate: (page: Page) => void;
+  actionLabel?: string;
+  limit?: number;
 }) {
   return (
     <div className="panel leaders-panel">
-      <PanelHeading title={title} subtitle={subtitle} action="View players" onAction={() => onNavigate("players")} />
+      <PanelHeading title={title} subtitle={subtitle} action={actionLabel} onAction={() => onNavigate("players")} />
       {leaders.length === 0 ? (
         <EmptyState title="No ranked players yet" text={emptyText} />
       ) : (
         <div className="leader-list">
-          {leaders.slice(0, 5).map((leader, index) => {
+          {leaders.slice(0, limit).map((leader, index) => {
             const player = players.find((item) => item.id === leader.player_id);
             return (
               <div className="leader-row" key={leader.player_id}>
@@ -805,6 +832,7 @@ function OverviewPage({
           players={players}
           teamById={teamById}
           onNavigate={onNavigate}
+          actionLabel="View more"
         />
       </section>
 
@@ -818,6 +846,7 @@ function OverviewPage({
           players={players}
           teamById={teamById}
           onNavigate={onNavigate}
+          actionLabel="View more"
         />
         <PlayerLeaderPanel
           title="All-Bokamoso First Team"
@@ -828,6 +857,7 @@ function OverviewPage({
           players={players}
           teamById={teamById}
           onNavigate={onNavigate}
+          limit={5}
         />
       </section>
 
@@ -857,6 +887,240 @@ function SummaryCard({ label, value, caption, icon, tone }: {
       <strong className="summary-value">{value}</strong>
       <span className="summary-caption">{caption}</span>
     </div>
+  );
+}
+
+function readVideoDuration(file: File): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement("video");
+    const objectUrl = URL.createObjectURL(file);
+    const timeout = window.setTimeout(() => {
+      cleanup();
+      reject(new Error("Could not read this video's duration. Try another video."));
+    }, 10000);
+    const cleanup = () => {
+      window.clearTimeout(timeout);
+      URL.revokeObjectURL(objectUrl);
+      video.removeAttribute("src");
+    };
+    video.preload = "metadata";
+    video.onloadedmetadata = () => {
+      const duration = video.duration;
+      cleanup();
+      if (!Number.isFinite(duration) || duration <= 0) {
+        reject(new Error("Could not read this video's duration. Try another video."));
+        return;
+      }
+      resolve(duration);
+    };
+    video.onerror = () => {
+      cleanup();
+      reject(new Error("Could not read this video's duration. Try another video."));
+    };
+    video.src = objectUrl;
+  });
+}
+
+function NewsroomPage({
+  posts,
+  isAdmin,
+  onRefresh,
+  onNotice,
+}: {
+  posts: NewsPost[];
+  isAdmin: boolean;
+  onRefresh: () => Promise<boolean>;
+  onNotice: (message: string) => void;
+}) {
+  const [description, setDescription] = useState("");
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [videoDuration, setVideoDuration] = useState<number | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState("");
+  const fileSelectionRef = useRef(0);
+
+  async function selectMedia(file: File | undefined) {
+    const selection = ++fileSelectionRef.current;
+    setSelectedFile(null);
+    setVideoDuration(null);
+    setError("");
+    if (!file) return;
+    const allowedTypes = [
+      "image/jpeg", "image/png", "image/webp", "image/gif",
+      "video/mp4", "video/webm", "video/quicktime",
+    ];
+    if (!allowedTypes.includes(file.type)) {
+      setError("Choose a JPG, PNG, WebP, GIF, MP4, WebM, or MOV file.");
+      return;
+    }
+    if (file.type.startsWith("video/")) {
+      try {
+        const duration = await readVideoDuration(file);
+        if (selection !== fileSelectionRef.current) return;
+        if (duration > 180) {
+          setError("Videos must be 3 minutes or shorter.");
+          return;
+        }
+        setVideoDuration(duration);
+      } catch (selectionError) {
+        if (selection !== fileSelectionRef.current) return;
+        setError(getErrorMessage(selectionError));
+        return;
+      }
+    }
+    setSelectedFile(file);
+  }
+
+  async function publishPost(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError("");
+    if (!supabase || !isAdmin) {
+      setError("Sign in as an administrator with Supabase enabled to publish newsroom posts.");
+      return;
+    }
+    if (!selectedFile) {
+      setError("Choose a photo or video to publish.");
+      return;
+    }
+    if (selectedFile.type.startsWith("video/") && (videoDuration === null || videoDuration > 180)) {
+      setError("Videos must be 3 minutes or shorter.");
+      return;
+    }
+
+    setUploading(true);
+    let uploadedPath: string | null = null;
+    try {
+      const extensionByType: Record<string, string> = {
+        "image/jpeg": "jpg",
+        "image/png": "png",
+        "image/webp": "webp",
+        "image/gif": "gif",
+        "video/mp4": "mp4",
+        "video/webm": "webm",
+        "video/quicktime": "mov",
+      };
+      uploadedPath = `${crypto.randomUUID()}.${extensionByType[selectedFile.type]}`;
+      const { error: uploadError } = await supabase.storage
+        .from("newsroom-media")
+        .upload(uploadedPath, selectedFile, { contentType: selectedFile.type, upsert: false });
+      if (uploadError) throw uploadError;
+
+      const { error: insertError } = await supabase.from("news_posts").insert({
+        id: crypto.randomUUID(),
+        description: description.trim(),
+        media_path: uploadedPath,
+        media_type: selectedFile.type.startsWith("video/") ? "video" : "image",
+        media_duration_seconds: videoDuration === null ? null : Math.ceil(videoDuration),
+      });
+      if (insertError) {
+        const { error: cleanupError } = await supabase.storage
+          .from("newsroom-media")
+          .remove([uploadedPath]);
+        if (cleanupError) {
+          throw new Error(`${getErrorMessage(insertError)} The uploaded media could not be cleaned up: ${getErrorMessage(cleanupError)}`);
+        }
+        throw insertError;
+      }
+
+      setDescription("");
+      setSelectedFile(null);
+      setVideoDuration(null);
+      onNotice("Your newsroom post is live.");
+      await onRefresh();
+    } catch (publishError) {
+      setError(getErrorMessage(publishError));
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <>
+      <PageIntro
+        eyebrow="COURTSIDE STORIES"
+        title="Newsroom"
+        subtitle="Photos, highlights, and updates from across the tournament."
+      />
+      {isAdmin && (
+        supabase ? (
+          <section className="panel newsroom-composer">
+            <div className="section-heading">
+              <div><h2>Share a moment</h2><p>Post a photo or a video highlight up to 3 minutes long.</p></div>
+            </div>
+            <form className="newsroom-form" onSubmit={(event) => void publishPost(event)}>
+              <label>
+                Description
+                <textarea
+                  required
+                  maxLength={500}
+                  rows={3}
+                  value={description}
+                  onChange={(event) => setDescription(event.target.value)}
+                  placeholder="What’s happening around the tournament?"
+                />
+              </label>
+              <label>
+                Photo or short clip
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif,video/mp4,video/webm,video/quicktime"
+                  onChange={(event) => void selectMedia(event.target.files?.[0])}
+                />
+                <small className="newsroom-hint">
+                  JPG, PNG, WebP, GIF, MP4, WebM, or MOV. Videos are limited to 3 minutes.
+                  {selectedFile && ` Selected: ${selectedFile.name}${videoDuration === null ? "" : ` (${Math.ceil(videoDuration)} sec)`}.`}
+                </small>
+              </label>
+              {error && <div className="form-error" role="alert">{error}</div>}
+              <button className="button button-primary" type="submit" disabled={uploading || !selectedFile}>
+                {uploading ? "Publishing…" : "Share post"}
+              </button>
+            </form>
+          </section>
+        ) : (
+          <div className="inline-hint newsroom-setup-hint">
+            Configure Supabase and its newsroom storage bucket to publish photos and videos.
+          </div>
+        )
+      )}
+      <section className="newsroom-feed" aria-label="Newsroom posts">
+        <div className="section-heading">
+          <div><h2>From the court</h2><p>Latest moments from the Bokamoso community</p></div>
+          <span className="newsroom-feed-label">TOURNAMENT FEED</span>
+        </div>
+        {posts.length === 0 ? (
+          <div className="panel"><EmptyState title="The newsroom is warming up" text="Tournament photos and highlights will appear here as soon as the first post is shared." /></div>
+        ) : (
+          <div className="newsroom-posts">
+            {posts.map((post) => {
+              const mediaUrl = supabase?.storage.from("newsroom-media").getPublicUrl(post.media_path).data.publicUrl;
+              return (
+                <article className="panel newsroom-post" key={post.id}>
+                  <header className="newsroom-post-header">
+                    <img src="/bokamoso-basketball.png" alt="" />
+                    <div><strong>Bokamoso Hoops</strong><small>Official tournament update</small></div>
+                    <time dateTime={post.created_at}>{formatDate(post.created_at)}</time>
+                  </header>
+                  {mediaUrl && post.media_type === "video" ? (
+                    <video className="newsroom-media" src={mediaUrl} controls playsInline preload="metadata">
+                      Your browser does not support video playback.
+                    </video>
+                  ) : mediaUrl ? (
+                    <img className="newsroom-media" src={mediaUrl} alt={post.description || "Bokamoso tournament photo"} loading="lazy" />
+                  ) : (
+                    <div className="newsroom-media-error" role="status">This media is unavailable.</div>
+                  )}
+                  <div className="newsroom-post-copy">
+                    <p>{post.description}</p>
+                    <span className="newsroom-tag">BOKAMOSO · TOURNAMENT</span>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </>
   );
 }
 
@@ -1617,6 +1881,8 @@ function PrivacyPage() {
         <p>Player names and photos are public by default, along with team names, jersey numbers, positions, scores and on-court statistics. Administrators can hide individual names or photos. A parent or guardian may request a correction, hiding or removal at <a href="mailto:khalanesekantsi1@gmail.com">khalanesekantsi1@gmail.com</a>.</p>
         <h2>Player privacy controls</h2>
         <p>Administrators can hide a player’s full name or photo. Hidden names are shown with a jersey number instead.</p>
+        <h2>Newsroom posts</h2>
+        <p>Photos and video highlights shared in the Newsroom are publicly viewable. Administrators should only post media they have permission to share, especially when it includes young players. Videos are limited to three minutes.</p>
         <h2>Data correction and removal</h2>
         <p>For corrections or removal requests, contact the tournament administrator who operates this site. Include the team, jersey number and specific information to remove. Do not include unnecessary personal information in the request.</p>
         <h2>Storage and analytics</h2>

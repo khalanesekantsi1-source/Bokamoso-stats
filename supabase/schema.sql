@@ -35,6 +35,9 @@ CREATE TABLE IF NOT EXISTS public.public_updates (
     operation TEXT NOT NULL CHECK (operation IN ('INSERT', 'UPDATE', 'DELETE')),
     changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE public.public_updates DROP CONSTRAINT IF EXISTS public_updates_table_name_check;
+ALTER TABLE public.public_updates ADD CONSTRAINT public_updates_table_name_check
+    CHECK (table_name IN ('teams', 'players', 'matches', 'news_posts'));
 
 INSERT INTO public.program_settings (id, brand_title)
 VALUES ('default', 'BOKAMOSO HoopsAnalytics')
@@ -246,6 +249,30 @@ ALTER TABLE public.matches
     ADD CONSTRAINT matches_team_b_id_fkey
     FOREIGN KEY (team_b_id) REFERENCES public.teams(id) ON DELETE SET NULL;
 
+-- Public newsroom feed; media files live in the public, admin-write-only bucket below.
+CREATE TABLE IF NOT EXISTS public.news_posts (
+    id TEXT PRIMARY KEY,
+    description TEXT NOT NULL,
+    media_path TEXT NOT NULL,
+    media_type TEXT NOT NULL CHECK (media_type IN ('image', 'video')),
+    media_duration_seconds INTEGER,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CONSTRAINT news_posts_description_valid
+        CHECK (LENGTH(BTRIM(description)) BETWEEN 1 AND 500),
+    CONSTRAINT news_posts_media_path_valid
+        CHECK (media_path ~ '^[0-9a-f-]{36}\.(jpg|png|webp|gif|mp4|webm|mov)$'),
+    CONSTRAINT news_posts_media_duration_valid
+        CHECK (
+            (media_type = 'image' AND media_duration_seconds IS NULL)
+            OR (
+                media_type = 'video'
+                AND media_duration_seconds IS NOT NULL
+                AND media_duration_seconds BETWEEN 1 AND 180
+            )
+        )
+);
+CREATE INDEX IF NOT EXISTS idx_news_posts_created_at ON public.news_posts(created_at DESC);
+
 -- =====================================================================
 -- Row Level Security (RLS)
 -- Public reads go through privacy-filtered views. Writes are admin-only.
@@ -254,6 +281,7 @@ ALTER TABLE public.program_settings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.teams ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.players ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.matches ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.news_posts ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.admin_users ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_log ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.public_updates ENABLE ROW LEVEL SECURITY;
@@ -536,6 +564,10 @@ DROP TRIGGER IF EXISTS notify_match_changes ON public.matches;
 CREATE TRIGGER notify_match_changes
     AFTER INSERT OR UPDATE OR DELETE ON public.matches
     FOR EACH ROW EXECUTE FUNCTION public.notify_public_data_change();
+DROP TRIGGER IF EXISTS notify_news_post_changes ON public.news_posts;
+CREATE TRIGGER notify_news_post_changes
+    AFTER INSERT OR UPDATE OR DELETE ON public.news_posts
+    FOR EACH ROW EXECUTE FUNCTION public.notify_public_data_change();
 
 REVOKE ALL ON FUNCTION public.is_admin() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.is_admin() TO authenticated;
@@ -562,6 +594,13 @@ CREATE POLICY "Admins manage players" ON public.players
 DROP POLICY IF EXISTS "Public read matches" ON public.matches;
 DROP POLICY IF EXISTS "Admins manage matches" ON public.matches;
 CREATE POLICY "Admins manage matches" ON public.matches
+    FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
+
+DROP POLICY IF EXISTS "Public read newsroom posts" ON public.news_posts;
+CREATE POLICY "Public read newsroom posts" ON public.news_posts
+    FOR SELECT USING (true);
+DROP POLICY IF EXISTS "Admins manage newsroom posts" ON public.news_posts;
+CREATE POLICY "Admins manage newsroom posts" ON public.news_posts
     FOR ALL USING (public.is_admin()) WITH CHECK (public.is_admin());
 
 DROP POLICY IF EXISTS "Admins read audit log" ON public.audit_log;
@@ -650,10 +689,32 @@ FROM public.matches AS matches;
 REVOKE SELECT ON public.players, public.matches FROM PUBLIC, anon;
 GRANT SELECT ON public.players, public.matches TO authenticated;
 GRANT SELECT ON public.public_players, public.public_matches TO anon, authenticated;
+GRANT SELECT ON public.news_posts TO anon, authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.news_posts TO authenticated;
 
 DROP POLICY IF EXISTS "Admin users are private" ON public.admin_users;
 CREATE POLICY "Admin users are private" ON public.admin_users
     FOR SELECT USING (public.is_admin());
+
+INSERT INTO storage.buckets (id, name, public, allowed_mime_types)
+VALUES (
+    'newsroom-media',
+    'newsroom-media',
+    true,
+    ARRAY['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'video/quicktime']
+)
+ON CONFLICT (id) DO UPDATE
+SET public = EXCLUDED.public,
+    allowed_mime_types = EXCLUDED.allowed_mime_types;
+
+DROP POLICY IF EXISTS "Public read newsroom media" ON storage.objects;
+CREATE POLICY "Public read newsroom media" ON storage.objects
+    FOR SELECT USING (bucket_id = 'newsroom-media');
+DROP POLICY IF EXISTS "Admins manage newsroom media" ON storage.objects;
+CREATE POLICY "Admins manage newsroom media" ON storage.objects
+    FOR ALL TO authenticated
+    USING (bucket_id = 'newsroom-media' AND public.is_admin())
+    WITH CHECK (bucket_id = 'newsroom-media' AND public.is_admin());
 
 -- Add tables to Realtime only if they are not already published.
 DO $$

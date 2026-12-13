@@ -31,6 +31,74 @@ test("navigation, local team management and privacy page work", async ({ page })
   );
 });
 
+test("leaderboard links show more and the newsroom is publicly browsable", async ({ page }) => {
+  await expect(page.getByRole("button", { name: "View more" })).toHaveCount(2);
+  await page.getByRole("button", { name: "Newsroom", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Newsroom" })).toBeVisible();
+  await expect(page.getByText("The newsroom is warming up")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Share post" })).toHaveCount(0);
+});
+
+test("MVP and scoring panels include ten candidates while the First Team stays at five", async ({ page }) => {
+  await page.evaluate(() => {
+    const team = { id: "team-1", name: "QA Falcons", logo: "", sort_order: 1, created_at: "2026-01-01T00:00:00Z" };
+    const players = Array.from({ length: 11 }, (_, index) => ({
+      id: `player-${index + 1}`,
+      team_id: team.id,
+      name: `Candidate ${String(index + 1).padStart(2, "0")}`,
+      jersey: index + 1,
+      position: "G",
+      photo: "",
+      created_at: "2026-01-01T00:00:00Z",
+    }));
+    const match = {
+      id: "game-1",
+      week: "Game 1",
+      match_date: "2026-01-01",
+      team_a_id: team.id,
+      opponent_a_name: team.name,
+      score_a: 100,
+      team_b_id: null,
+      opponent_b_name: "Rival team",
+      score_b: 0,
+      box_scores: players.map((player, index) => ({
+        player_id: player.id,
+        player_name: player.name,
+        team_id: team.id,
+        points: 11 - index,
+        rebounds: 0,
+        assists: 0,
+        steals: 0,
+        blocks: 0,
+        turnovers: 0,
+        fouls: 0,
+        fg_made: null,
+        fg_attempted: null,
+        ft_made: null,
+        ft_attempted: null,
+      })),
+      is_forfeit: false,
+      created_at: "2026-01-01T00:00:00Z",
+    };
+    localStorage.setItem("bokamoso-hoops-analytics:v1", JSON.stringify({
+      teams: [team],
+      players,
+      matches: [match],
+      brandTitle: "BOKAMOSO HoopsAnalytics",
+    }));
+  });
+  await page.reload();
+
+  const mvpPanel = page.locator(".leaders-panel").filter({ hasText: "Season MVP" });
+  const scoringPanel = page.locator(".leaders-panel").filter({ hasText: "Season scoring leaders" });
+  const firstTeamPanel = page.locator(".leaders-panel").filter({ hasText: "All-Bokamoso First Team" });
+  await expect(mvpPanel.locator(".leader-row")).toHaveCount(10);
+  await expect(scoringPanel.locator(".leader-row")).toHaveCount(10);
+  await expect(firstTeamPanel.locator(".leader-row")).toHaveCount(5);
+  await expect(mvpPanel.locator(".leader-row").first()).toContainText("Candidate 01");
+  await expect(scoringPanel.locator(".leader-row").last()).toContainText("Candidate 10");
+});
+
 test("mobile layout has no horizontal page overflow", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "mobile");
   const dimensions = await page.evaluate(() => ({
