@@ -197,6 +197,7 @@ function App() {
   const [players, setPlayers] = useState<Player[]>([]);
   const [matches, setMatches] = useState<Match[]>([]);
   const [newsPosts, setNewsPosts] = useState<NewsPost[]>([]);
+  const [newsLoadError, setNewsLoadError] = useState("");
   const [brandTitle, setBrandTitle] = useState("BOKAMOSO HoopsAnalytics");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -327,6 +328,7 @@ function App() {
         setPlayers(data.players);
         setMatches(data.matches);
         setNewsPosts([]);
+        setNewsLoadError("");
         setBrandTitle(data.brandTitle);
         return true;
       }
@@ -343,7 +345,6 @@ function App() {
       if (playerResult.error) throw playerResult.error;
       if (matchResult.error) throw matchResult.error;
       if (settingsResult.error) throw settingsResult.error;
-      if (newsResult.error) throw newsResult.error;
 
       setTeams((teamResult.data ?? []) as Team[]);
       setPlayers((playerResult.data ?? []) as Player[]);
@@ -353,7 +354,13 @@ function App() {
           box_scores: normalizeBoxScores(row.box_scores),
         })),
       );
-      setNewsPosts((newsResult.data ?? []) as NewsPost[]);
+      if (newsResult.error) {
+        setNewsPosts([]);
+        setNewsLoadError(getErrorMessage(newsResult.error));
+      } else {
+        setNewsPosts((newsResult.data ?? []) as NewsPost[]);
+        setNewsLoadError("");
+      }
       if (settingsResult.data?.brand_title) {
         setBrandTitle(settingsResult.data.brand_title);
       }
@@ -591,6 +598,7 @@ function App() {
               {page === "newsroom" && (
                 <NewsroomPage
                   posts={newsPosts}
+                  loadError={newsLoadError}
                   isAdmin={isAdmin}
                   onRefresh={refreshData}
                   onNotice={setNotice}
@@ -923,11 +931,13 @@ function readVideoDuration(file: File): Promise<number> {
 
 function NewsroomPage({
   posts,
+  loadError,
   isAdmin,
   onRefresh,
   onNotice,
 }: {
   posts: NewsPost[];
+  loadError: string;
   isAdmin: boolean;
   onRefresh: () => Promise<boolean>;
   onNotice: (message: string) => void;
@@ -1088,9 +1098,17 @@ function NewsroomPage({
           <div><h2>From the court</h2><p>Latest moments from the Bokamoso community</p></div>
           <span className="newsroom-feed-label">TOURNAMENT FEED</span>
         </div>
-        {posts.length === 0 ? (
+        {loadError && (
+          <div className="error-banner" role="alert">
+            <span>
+              <strong>Newsroom isn’t available yet.</strong> {loadError}
+              {" "}In Supabase SQL Editor, run the latest <code>supabase/schema.sql</code> from the repository, then refresh this page.
+            </span>
+          </div>
+        )}
+        {posts.length === 0 && !loadError ? (
           <div className="panel"><EmptyState title="The newsroom is warming up" text="Tournament photos and highlights will appear here as soon as the first post is shared." /></div>
-        ) : (
+        ) : posts.length > 0 ? (
           <div className="newsroom-posts">
             {posts.map((post) => {
               const mediaUrl = supabase?.storage.from("newsroom-media").getPublicUrl(post.media_path).data.publicUrl;
@@ -1118,7 +1136,7 @@ function NewsroomPage({
               );
             })}
           </div>
-        )}
+        ) : null}
       </section>
     </>
   );
